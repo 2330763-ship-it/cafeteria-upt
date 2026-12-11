@@ -78,6 +78,40 @@ object DatabaseFactory {
         }
     }
 
+    /**
+     * Solo para desarrollo: elimina todas las tablas del esquema y las vuelve a crear.
+     * Respeta el orden para evitar errores de llaves foráneas.
+     */
+    fun resetSchema() {
+        transaction {
+            // Orden de borrado: primero tablas dependientes (hijas), luego padres.
+            SchemaUtils.drop(
+                MensajesPedidoTable,
+                ResenasTable,
+                IncumplimientosTable,
+                PedidoProductosTable,
+                PedidosTable,
+                DispositivosTable,
+                ProductosTable,
+                PromocionesTable,
+                CategoriasTable,
+                UsuariosTable
+            )
+            SchemaUtils.create(
+                UsuariosTable,
+                DispositivosTable,
+                CategoriasTable,
+                ProductosTable,
+                PromocionesTable,
+                PedidosTable,
+                PedidoProductosTable,
+                IncumplimientosTable,
+                ResenasTable,
+                MensajesPedidoTable
+            )
+        }
+    }
+
     /** Helper para ejecutar consultas DB en contexto IO. */
     suspend fun <T> dbQuery(block: suspend () -> T): T =
         newSuspendedTransaction(Dispatchers.IO) { block() }

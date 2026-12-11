@@ -40,6 +40,10 @@ Monorepo con 3 módulos Gradle:
 - **`shared` como KMP JVM (fase 1)**: compila en este entorno sin Android SDK; en Fase 3 se agregarán targets Android/iOS.
 - **composeApp con target desktop temporal**: permite validar estructura Compose común en Windows sin SDK Android; el target Android se agrega en Fase 3.
 
+## Nota de entorno (Fase 0, Android Studio Panda 4)
+- Versiones actuales en el repo (`gradle/libs.versions.toml`): Kotlin `2.1.10`, AGP `8.7.3`, Compose Multiplatform `1.7.3`, Ktor `3.1.1`, Room `2.7.1`, KSP `2.1.10-1.0.31`, Navigation Compose (JetBrains) `2.8.0-alpha10`, etc. Estas fueron elegidas como base del proyecto existente; **debes verificar compatibilidad con Android Studio Panda 4** al abrir el proyecto (Sync). Si Panda 4 exige otra combinación, actualizar aquí y en `libs.versions.toml` en la fase correspondiente, registrando el motivo.
+- Requisito manual Firebase: colocar `composeApp/google-services.json` (no versionado). Backend usa FCM HTTP v1 con credencial desde `FCM_SERVICE_ACCOUNT_JSON` (variable de entorno), proyecto `cafeteriautp-64e96`.
+
 ## Pendientes próximos
 - Fase 2: JWT, rutas reales, máquina de estados, reputación y jobs de expiración.
 - Fase 3: navegación, pantallas, Koin, ApiService real.

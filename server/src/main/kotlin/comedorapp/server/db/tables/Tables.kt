@@ -46,7 +46,7 @@ object ProductosTable : Table("productos") {
     val id = integer("id").autoIncrement()
     val categoriaId = reference("categoria_id", CategoriasTable.id, onDelete = ReferenceOption.RESTRICT)
     val nombre = varchar("nombre", 150)
-    val descripcion = text("descripcion").default("")
+    val descripcion = varchar("descripcion", 500).default("")
     val precio = decimal("precio", 10, 2)
     val disponible = bool("disponible").default(true)
     val empaquetado = bool("empaquetado").default(false)
@@ -60,7 +60,7 @@ object ProductosTable : Table("productos") {
 object PromocionesTable : Table("promociones") {
     val id = integer("id").autoIncrement()
     val titulo = varchar("titulo", 150)
-    val descripcion = text("descripcion").default("")
+    val descripcion = varchar("descripcion", 500).default("")
     val precioCombo = decimal("precio_combo", 10, 2)
     val vigenteHasta = datetime("vigente_hasta").nullable()
     val activa = bool("activa").default(true)
@@ -111,7 +111,7 @@ object ResenasTable : Table("resenas") {
     val productoId = reference("producto_id", ProductosTable.id, onDelete = ReferenceOption.CASCADE)
     val usuarioId = reference("usuario_id", UsuariosTable.id, onDelete = ReferenceOption.CASCADE)
     val calificacion = integer("calificacion") // 1-5
-    val comentario = text("comentario").default("")
+    val comentario = varchar("comentario", 1000).default("")
     val fecha = datetime("fecha").defaultExpression(CurrentDateTime)
 
     override val primaryKey = PrimaryKey(id)

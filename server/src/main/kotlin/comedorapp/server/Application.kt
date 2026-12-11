@@ -81,8 +81,28 @@ fun Application.configureStatusPages() {
 /** Inicializa conexión MySQL y crea esquema + datos semilla. */
 fun Application.configureDatabase() {
     val config = DatabaseFactory.dbConfigFromEnv()
-    DatabaseFactory.init(config)
-    SeedData.insertIfEmpty()
+    val dbReset = System.getenv("DB_RESET")?.equals("true", ignoreCase = true) == true
+    try {
+        DatabaseFactory.init(config)
+        if (dbReset) {
+            log.warn(
+                "DB_RESET=true: MODO DESARROLLO. Se BORRARÁN todas las tablas del esquema y se recrearán (seed incluido). " +
+                    "NO uses DB_RESET=true en producción."
+            )
+            DatabaseFactory.resetSchema()
+        }
+        SeedData.insertIfEmpty()
+    } catch (e: Exception) {
+        log.error(
+            "No se pudo inicializar la base de datos en ${config.host}:${config.port}/${config.database}. " +
+                "Verifica MySQL, credenciales y que la BD exista. Detalle: ${e.message}",
+            e
+        )
+        throw RuntimeException(
+            "Fallo al inicializar BD (${config.host}:${config.port}/${config.database}). Revisa logs y variables de entorno.",
+            e
+        )
+    }
     log.info("Base de datos inicializada (${config.host}:${config.port}/${config.database})")
 }
 
