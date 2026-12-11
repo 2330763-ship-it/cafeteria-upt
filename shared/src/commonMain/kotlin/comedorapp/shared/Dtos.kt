@@ -1,0 +1,208 @@
+package comedorapp.shared
+
+import kotlinx.serialization.Serializable
+
+// ===================== AUTH =====================
+
+@Serializable
+data class RegistroRequest(
+    val nombre: String,
+    val correo: String,
+    val password: String,
+    val rol: Rol = Rol.ESTUDIANTE
+)
+
+@Serializable
+data class LoginRequest(
+    val correo: String,
+    val password: String
+)
+
+@Serializable
+data class AuthResponse(
+    val token: String,
+    val usuario: UsuarioDto
+)
+
+@Serializable
+data class UsuarioDto(
+    val id: Int,
+    val nombre: String,
+    val correo: String,
+    val rol: Rol,
+    val reputacionEstado: ReputacionEstado = ReputacionEstado.NORMAL,
+    val restringidoHasta: String? = null
+)
+
+// ===================== CATEGORÍAS / PRODUCTOS =====================
+
+@Serializable
+data class CategoriaDto(
+    val id: Int,
+    val nombre: String
+)
+
+@Serializable
+data class ProductoDto(
+    val id: Int,
+    val categoriaId: Int,
+    val nombre: String,
+    val descripcion: String = "",
+    val precio: Double,
+    val disponible: Boolean = true,
+    val empaquetado: Boolean = false,
+    val imagenUrl: String? = null,
+    val stock: Int = 0,
+    val calificacionPromedio: Double? = null
+)
+
+@Serializable
+data class ProductoRequest(
+    val categoriaId: Int,
+    val nombre: String,
+    val descripcion: String = "",
+    val precio: Double,
+    val disponible: Boolean = true,
+    val empaquetado: Boolean = false,
+    val imagenUrl: String? = null,
+    val stock: Int = 0
+)
+
+// ===================== PROMOCIONES =====================
+
+@Serializable
+data class PromocionDto(
+    val id: Int,
+    val titulo: String,
+    val descripcion: String = "",
+    val precioCombo: Double,
+    val vigenteHasta: String? = null,
+    val activa: Boolean = true
+)
+
+@Serializable
+data class PromocionRequest(
+    val titulo: String,
+    val descripcion: String = "",
+    val precioCombo: Double,
+    val vigenteHasta: String? = null,
+    val activa: Boolean = true
+)
+
+// ===================== PEDIDOS =====================
+
+@Serializable
+data class PedidoItemRequest(
+    val productoId: Int,
+    val cantidad: Int
+)
+
+@Serializable
+data class CrearPedidoRequest(
+    val items: List<PedidoItemRequest>,
+    val horaRecogida: String? = null
+)
+
+@Serializable
+data class PedidoProductoDto(
+    val productoId: Int,
+    val nombreProducto: String,
+    val cantidad: Int,
+    val precioUnitario: Double
+)
+
+@Serializable
+data class PedidoDto(
+    val id: Int,
+    val usuarioId: Int,
+    val nombreUsuario: String? = null,
+    val estado: EstadoPedido,
+    val total: Double,
+    val horaRecogida: String? = null,
+    val codigoQr: String? = null,
+    val creadoEn: String? = null,
+    val confirmadoEn: String? = null,
+    val limiteRecogida: String? = null,
+    val entregadoEn: String? = null,
+    val items: List<PedidoProductoDto> = emptyList()
+)
+
+@Serializable
+data class CambiarEstadoRequest(
+    val estado: EstadoPedido
+)
+
+@Serializable
+data class ValidarQrRequest(
+    val codigoQr: String
+)
+
+// ===================== RESEÑAS =====================
+
+@Serializable
+data class ResenaDto(
+    val id: Int,
+    val productoId: Int,
+    val usuarioId: Int,
+    val nombreUsuario: String? = null,
+    val calificacion: Int,
+    val comentario: String = "",
+    val fecha: String? = null
+)
+
+@Serializable
+data class CrearResenaRequest(
+    val calificacion: Int,
+    val comentario: String = ""
+)
+
+// ===================== MENSAJES (CHAT) =====================
+
+@Serializable
+data class MensajePedidoDto(
+    val id: Int,
+    val pedidoId: Int,
+    val emisorId: Int,
+    val nombreEmisor: String? = null,
+    val texto: String,
+    val fecha: String? = null
+)
+
+@Serializable
+data class CrearMensajeRequest(
+    val texto: String
+)
+
+// ===================== DISPOSITIVOS / PUSH =====================
+
+@Serializable
+data class RegistrarDispositivoRequest(
+    val tokenFcm: String,
+    val plataforma: String = "ANDROID"
+)
+
+// ===================== ASISTENTE IA =====================
+
+@Serializable
+data class ChatAsistenteRequest(
+    val mensaje: String,
+    val pedidoId: Int? = null
+)
+
+@Serializable
+data class ChatAsistenteResponse(
+    val respuesta: String
+)
+
+// ===================== RESPUESTAS GENÉRICAS =====================
+
+@Serializable
+data class ApiError(
+    val error: String,
+    val codigo: String? = null
+)
+
+@Serializable
+data class MensajeResponse(
+    val mensaje: String
+)

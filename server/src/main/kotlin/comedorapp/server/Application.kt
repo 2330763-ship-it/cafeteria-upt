@@ -1,0 +1,99 @@
+package comedorapp.server
+
+import comedorapp.server.db.DatabaseFactory
+import comedorapp.server.db.SeedData
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
+import io.ktor.server.application.*
+import io.ktor.server.engine.*
+import io.ktor.server.netty.*
+import io.ktor.server.plugins.calllogging.*
+import io.ktor.server.plugins.contentnegotiation.*
+import io.ktor.server.plugins.cors.routing.*
+import io.ktor.server.plugins.statuspages.*
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import kotlinx.serialization.json.Json
+import org.slf4j.event.Level
+
+fun main() {
+    // Puerto desde variable PORT (Railway la inyecta). Por defecto 8080.
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    embeddedServer(Netty, port = port, host = "0.0.0.0", module = Application::module)
+        .start(wait = true)
+}
+
+fun Application.module() {
+    configureSerialization()
+    configureCors()
+    configureMonitoring()
+    configureStatusPages()
+    configureDatabase()
+    configureRouting()
+}
+
+fun Application.configureSerialization() {
+    install(ContentNegotiation) {
+        json(Json {
+            prettyPrint = true
+            isLenient = false
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        })
+    }
+}
+
+fun Application.configureCors() {
+    install(CORS) {
+        allowMethod(HttpMethod.Options)
+        allowMethod(HttpMethod.Get)
+        allowMethod(HttpMethod.Post)
+        allowMethod(HttpMethod.Put)
+        allowMethod(HttpMethod.Patch)
+        allowMethod(HttpMethod.Delete)
+        allowHeader(HttpHeaders.Authorization)
+        allowHeader(HttpHeaders.ContentType)
+        allowHeader(HttpHeaders.AccessControlAllowOrigin)
+        anyHost() // Fase 1: abierto para desarrollo; en producción restringir.
+    }
+}
+
+fun Application.configureMonitoring() {
+    install(CallLogging) {
+        level = Level.INFO
+        filter { call -> call.request.path().startsWith("/") }
+    }
+}
+
+fun Application.configureStatusPages() {
+    install(StatusPages) {
+        exception<Throwable> { call, cause ->
+            call.application.environment.log.error("Error no controlado", cause)
+            call.respond(
+                HttpStatusCode.InternalServerError,
+                mapOf("error" to "Error interno del servidor", "codigo" to "INTERNAL_ERROR")
+            )
+        }
+    }
+}
+
+/** Inicializa conexión MySQL y crea esquema + datos semilla. */
+fun Application.configureDatabase() {
+    val config = DatabaseFactory.dbConfigFromEnv()
+    DatabaseFactory.init(config)
+    SeedData.insertIfEmpty()
+    log.info("Base de datos inicializada (${config.host}:${config.port}/${config.database})")
+}
+
+fun Application.configureRouting() {
+    routing {
+        get("/") {
+            call.respond(mapOf("app" to "ComedorApp API", "status" to "ok"))
+        }
+        get("/health") {
+            call.respond(mapOf("status" to "healthy"))
+        }
+        // Las rutas de negocio se agregan en fases siguientes (auth, menú, pedidos, etc.).
+    }
+}

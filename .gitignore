@@ -1,0 +1,39 @@
+# Gradle
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Kotlin/Native
+.kotlin/
+*.kexe
+*.klib
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local env / secrets
+.env
+*.env
+local.properties
+server/src/main/resources/service-account.json
+**/google-services.json
+**/GoogleService-Info.plist
+
+# Android
+*.apk
+*.aab
+captures/
+
+# Logs
+*.log
+
+# Generated
+composeApp/src/androidMain/res/values/secrets.xml

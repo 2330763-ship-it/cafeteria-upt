@@ -1,0 +1,129 @@
+package comedorapp.server.db.tables
+
+import comedorapp.shared.EstadoPedido
+import comedorapp.shared.ReputacionEstado
+import comedorapp.shared.Rol
+import org.jetbrains.exposed.sql.ReferenceOption
+import org.jetbrains.exposed.sql.Table
+import org.jetbrains.exposed.sql.kotlin.datetime.CurrentDateTime
+import org.jetbrains.exposed.sql.kotlin.datetime.datetime
+
+/** Usuarios: estudiantes y empleados. */
+object UsuariosTable : Table("usuarios") {
+    val id = integer("id").autoIncrement()
+    val nombre = varchar("nombre", 120)
+    val correo = varchar("correo", 160).uniqueIndex()
+    val passwordHash = varchar("password_hash", 255)
+    val rol = enumerationByName("rol", 20, Rol::class).default(Rol.ESTUDIANTE)
+    val reputacionEstado = enumerationByName("reputacion_estado", 30, ReputacionEstado::class)
+        .default(ReputacionEstado.NORMAL)
+    val restringidoHasta = datetime("restringido_hasta").nullable()
+    val creadoEn = datetime("creado_en").defaultExpression(CurrentDateTime)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Tokens FCM por dispositivo (un usuario puede tener varios). */
+object DispositivosTable : Table("dispositivos") {
+    val id = integer("id").autoIncrement()
+    val usuarioId = reference("usuario_id", UsuariosTable.id, onDelete = ReferenceOption.CASCADE)
+    val tokenFcm = varchar("token_fcm", 512)
+    val plataforma = varchar("plataforma", 30).default("ANDROID")
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Categorías del menú. */
+object CategoriasTable : Table("categorias") {
+    val id = integer("id").autoIncrement()
+    val nombre = varchar("nombre", 100)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Productos del menú. */
+object ProductosTable : Table("productos") {
+    val id = integer("id").autoIncrement()
+    val categoriaId = reference("categoria_id", CategoriasTable.id, onDelete = ReferenceOption.RESTRICT)
+    val nombre = varchar("nombre", 150)
+    val descripcion = text("descripcion").default("")
+    val precio = decimal("precio", 10, 2)
+    val disponible = bool("disponible").default(true)
+    val empaquetado = bool("empaquetado").default(false)
+    val imagenUrl = varchar("imagen_url", 500).nullable()
+    val stock = integer("stock").default(0)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Promociones/combos. */
+object PromocionesTable : Table("promociones") {
+    val id = integer("id").autoIncrement()
+    val titulo = varchar("titulo", 150)
+    val descripcion = text("descripcion").default("")
+    val precioCombo = decimal("precio_combo", 10, 2)
+    val vigenteHasta = datetime("vigente_hasta").nullable()
+    val activa = bool("activa").default(true)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Pedidos. */
+object PedidosTable : Table("pedidos") {
+    val id = integer("id").autoIncrement()
+    val usuarioId = reference("usuario_id", UsuariosTable.id, onDelete = ReferenceOption.RESTRICT)
+    val estado = enumerationByName("estado", 30, EstadoPedido::class)
+        .default(EstadoPedido.PENDIENTE_CONFIRMACION)
+    val total = decimal("total", 10, 2)
+    val horaRecogida = datetime("hora_recogida").nullable()
+    val codigoQr = varchar("codigo_qr", 100).uniqueIndex()
+    val creadoEn = datetime("creado_en").defaultExpression(CurrentDateTime)
+    val confirmadoEn = datetime("confirmado_en").nullable()
+    val limiteRecogida = datetime("limite_recogida").nullable()
+    val entregadoEn = datetime("entregado_en").nullable()
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Productos incluidos en un pedido (con precio histórico). */
+object PedidoProductosTable : Table("pedido_productos") {
+    val pedidoId = reference("pedido_id", PedidosTable.id, onDelete = ReferenceOption.CASCADE)
+    val productoId = reference("producto_id", ProductosTable.id, onDelete = ReferenceOption.RESTRICT)
+    val cantidad = integer("cantidad")
+    val precio = decimal("precio", 10, 2)
+
+    override val primaryKey = PrimaryKey(pedidoId, productoId)
+}
+
+/** Registro de incumplimientos (no recogió el pedido). */
+object IncumplimientosTable : Table("incumplimientos") {
+    val id = integer("id").autoIncrement()
+    val usuarioId = reference("usuario_id", UsuariosTable.id, onDelete = ReferenceOption.CASCADE)
+    val pedidoId = reference("pedido_id", PedidosTable.id, onDelete = ReferenceOption.CASCADE)
+    val fecha = datetime("fecha").defaultExpression(CurrentDateTime)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Reseñas de productos. */
+object ResenasTable : Table("resenas") {
+    val id = integer("id").autoIncrement()
+    val productoId = reference("producto_id", ProductosTable.id, onDelete = ReferenceOption.CASCADE)
+    val usuarioId = reference("usuario_id", UsuariosTable.id, onDelete = ReferenceOption.CASCADE)
+    val calificacion = integer("calificacion") // 1-5
+    val comentario = text("comentario").default("")
+    val fecha = datetime("fecha").defaultExpression(CurrentDateTime)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Mensajes de chat por pedido (estudiante <-> empleado). */
+object MensajesPedidoTable : Table("mensajes_pedido") {
+    val id = integer("id").autoIncrement()
+    val pedidoId = reference("pedido_id", PedidosTable.id, onDelete = ReferenceOption.CASCADE)
+    val emisorId = reference("emisor_id", UsuariosTable.id, onDelete = ReferenceOption.CASCADE)
+    val texto = text("texto")
+    val fecha = datetime("fecha").defaultExpression(CurrentDateTime)
+
+    override val primaryKey = PrimaryKey(id)
+}

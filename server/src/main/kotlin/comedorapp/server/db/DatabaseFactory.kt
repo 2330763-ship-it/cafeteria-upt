@@ -1,0 +1,84 @@
+package comedorapp.server.db
+
+import com.zaxxer.hikari.HikariConfig
+import com.zaxxer.hikari.HikariDataSource
+import comedorapp.server.db.tables.*
+import kotlinx.coroutines.Dispatchers
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
+import org.jetbrains.exposed.sql.transactions.transaction
+
+/** Configuración de conexión a MySQL leída desde variables de entorno. */
+data class DbConfig(
+    val host: String,
+    val port: Int,
+    val database: String,
+    val user: String,
+    val password: String,
+    val driver: String = "com.mysql.cj.jdbc.Driver",
+    val jdbcUrl: String = "jdbc:mysql://$host:$port/$database?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=utf8"
+)
+
+object DatabaseFactory {
+
+    /** Lee la configuración desde variables de entorno (Railway o local). */
+    fun dbConfigFromEnv(): DbConfig {
+        return DbConfig(
+            host = System.getenv("MYSQLHOST") ?: "localhost",
+            port = System.getenv("MYSQLPORT")?.toIntOrNull() ?: 3306,
+            database = System.getenv("MYSQLDATABASE") ?: "comedorapp",
+            user = System.getenv("MYSQLUSER") ?: "root",
+            password = System.getenv("MYSQLPASSWORD") ?: ""
+        )
+    }
+
+    /** Inicializa HikariCP + Exposed y crea tablas. */
+    fun init(config: DbConfig): Database {
+        val hikari = hikari(config)
+        val db = Database.connect(hikari)
+        createSchema()
+        return db
+    }
+
+    /** Inicializa contra una base de datos ya provista (útil para pruebas con H2). */
+    fun initWithDatabase(db: Database) {
+        createSchema()
+    }
+
+    private fun hikari(config: DbConfig): HikariDataSource {
+        val hikariConfig = HikariConfig().apply {
+            driverClassName = config.driver
+            jdbcUrl = config.jdbcUrl
+            username = config.user
+            password = config.password
+            maximumPoolSize = 10
+            isAutoCommit = false
+            transactionIsolation = "TRANSACTION_REPEATABLE_READ"
+            validate()
+        }
+        return HikariDataSource(hikariConfig)
+    }
+
+    /** Crea todas las tablas si no existen. */
+    fun createSchema() {
+        transaction {
+            SchemaUtils.create(
+                UsuariosTable,
+                DispositivosTable,
+                CategoriasTable,
+                ProductosTable,
+                PromocionesTable,
+                PedidosTable,
+                PedidoProductosTable,
+                IncumplimientosTable,
+                ResenasTable,
+                MensajesPedidoTable
+            )
+        }
+    }
+
+    /** Helper para ejecutar consultas DB en contexto IO. */
+    suspend fun <T> dbQuery(block: suspend () -> T): T =
+        newSuspendedTransaction(Dispatchers.IO) { block() }
+}
