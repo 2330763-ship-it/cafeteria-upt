@@ -23,7 +23,8 @@ Filas largas, menú desconocido y pago en efectivo generan incertidumbre. Sin pa
 comedorapp/
 ├── shared/       # DTOs y enums comunes
 ├── server/       # Ktor API + DB + panel web
-├── composeApp/   # App KMP (Android/iOS)
+├── composeApp/   # App KMP + Compose Multiplatform (UI y lógica comunes)
+├── androidApp/   # Launcher Android (depende de composeApp)
 ├── docs/         # Arquitectura, API, despliegue, demo
 ├── gradle/       # Version catalog y wrapper
 └── README.md
@@ -63,6 +64,33 @@ Ver `.env.example` para la lista completa.
    ```
 4. El servidor crea el esquema y carga datos semilla automáticamente si la BD está vacía.
 
+## Cómo correr la app Android junto al backend (local)
+1. Inicia MySQL y el backend en el puerto `8080`:
+   ```powershell
+   .\gradlew.bat :server:run
+   ```
+2. Abre el proyecto desde la raíz en **Android Studio** y sincroniza Gradle (File → Sync Project with Gradle Files).
+3. En el selector de configuración elige el módulo **androidApp** y el emulador **Pixel_10_Pro** (API 37), luego **Run**.
+   - El módulo ejecutable es `androidApp`; reutiliza toda la UI y lógica de `composeApp`.
+   - **Debug** apunta a `http://10.0.2.2:8080` (desde el emulador, `10.0.2.2` es la `localhost` de tu PC).
+   - **Release** apunta a `https://comedorapp.up.railway.app` y solo permite HTTPS.
+4. Compila el APK de debug desde terminal:
+   ```powershell
+   .\gradlew.bat :androidApp:assembleDebug
+   ```
+   APK resultante: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
+5. Instálalo manualmente en un emulador encendido:
+   ```powershell
+   adb install -r androidApp\build\outputs\apk\debug\androidApp-debug.apk
+   adb shell am start -n mx.edu.upt.comedorapp/.MainActivity
+   ```
+6. Inicia sesión con un usuario de prueba (ver tabla de seed). Ej.: `alumno1@upt.edu.mx` / `Alumno123!` (nombre “Ana García”).
+
+Notas:
+- El tráfico HTTP en claro solo se permite en **debug** (`androidApp/src/debug/res/xml/network_security_config.xml`); **release** exige HTTPS.
+- El token JWT se guarda de forma **temporal** en `SharedPreferences` (Android) y memoria (Desktop). Se migrará a DataStore cifrado en la Fase 4.
+- Si usas un dispositivo físico en lugar del emulador, cambia la `API_BASE_URL` de debug por la IP de tu PC en la red local.
+
 ## Pruebas básicas
 ```bash
 ./gradlew :server:test :shared:jvmTest
@@ -97,13 +125,13 @@ Antes de avanzar fases, completa estos pasos manuales (no se commitean secretos)
    - En Railway: crea proyecto, agrega servicio **MySQL** (anota variables `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, `MYSQLPASSWORD`) y un servicio para el backend (Ktor). Configura variables: `PORT` (lo inyecta Railway), las de MySQL, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_REALM`, `FCM_SERVICE_ACCOUNT_JSON`, `FCM_PROJECT_ID=cafeteriautp-64e96`, y opcionales de IA según `docs/DESPLIEGUE.md`.
 
 ### Versiones (referencia actual del repo)
-El repo usa (ver `gradle/libs.versions.toml`): Kotlin `2.1.10`, AGP `8.7.3`, Compose Multiplatform `1.7.3`, Ktor `3.1.1`, Room `2.7.1`, KSP `2.1.10-1.0.31`, etc. **Debes verificar compatibilidad** con Android Studio Panda 4 en tu máquina (File → Sync Project). Si Panda 4 requiere ajustes de AGP/Kotlin, anótalos en `docs/ARQUITECTURA.md` y actualiza el version catalog en la fase correspondiente.
+El repo usa (ver `gradle/libs.versions.toml`): Kotlin `2.1.10`, AGP `8.13.2`, Gradle `8.14.3`, Compose Multiplatform `1.7.3`, Ktor `3.1.1`, Koin `4.0.2`, Room `2.7.1`, KSP `2.1.10-1.0.31`, etc. **Debes verificar compatibilidad** con Android Studio Panda 4 en tu máquina (File → Sync Project). Si Panda 4 requiere ajustes de AGP/Kotlin, anótalos en `docs/ARQUITECTURA.md` y actualiza el version catalog en la fase correspondiente.
 
 ## Estado por fases
 - [x] Fase 0: Checklist de entorno y documentación de pasos manuales (este apartado)
 - [x] Fase 1: Estructura monorepo, Gradle, shared, server base, esquema + seed
 - [x] Fase 2: Auth JWT, menú, pedidos, máquina de estados, reputación, jobs
-- [ ] Fase 3: App móvil base (tema, navegación, login, menú, carrito)
+- [x] Fase 3: App móvil base (tema, navegación, login, menú, carrito)
 - [ ] Fase 4: Persistencia local (Room + DataStore), QR, historial
 - [ ] Fase 5: Push FCM, confirmación "Voy por él", límite de recogida
 - [ ] Fase 6: Sensores (cámara QR, GPS "Ya llegué"), modo empleado

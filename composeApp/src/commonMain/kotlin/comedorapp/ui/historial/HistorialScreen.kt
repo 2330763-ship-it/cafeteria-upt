@@ -1,0 +1,108 @@
+package comedorapp.ui.historial
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import comedorapp.models.UiState
+import comedorapp.models.aMoneda
+import comedorapp.models.fechaCorta
+import comedorapp.shared.PedidoDto
+import comedorapp.ui.ComedorViewModel
+import comedorapp.ui.components.EmptyState
+import comedorapp.ui.components.ErrorState
+import comedorapp.ui.components.EstadoBadge
+import comedorapp.ui.components.LoadingState
+
+/** Historial de pedidos del estudiante (más recientes primero). */
+@Composable
+fun HistorialScreen(
+    vm: ComedorViewModel,
+    modifier: Modifier = Modifier,
+) {
+    when (val estado = vm.pedidos) {
+        is UiState.Loading -> LoadingState(modifier = modifier, mensaje = "Cargando tu historial…")
+        is UiState.Failure -> ErrorState(
+            mensaje = estado.message,
+            modifier = modifier,
+            onReintentar = { vm.recargarPedidos() },
+        )
+
+        is UiState.Success ->
+            if (estado.data.isEmpty()) {
+                EmptyState(
+                    titulo = "Sin pedidos todavía",
+                    mensaje = "Cuando hagas tu primer pedido aparecerá aquí con su estado y total.",
+                    modifier = modifier.fillMaxSize(),
+                    icon = Icons.Filled.History,
+                )
+            } else {
+                LazyColumn(
+                    modifier = modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(estado.data, key = { it.id }) { pedido ->
+                        PedidoHistorialCard(pedido)
+                    }
+                }
+            }
+    }
+}
+
+@Composable
+private fun PedidoHistorialCard(pedido: PedidoDto) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Pedido #${pedido.id}",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                EstadoBadge(pedido.estado)
+            }
+            pedido.creadoEn?.let {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = it.fechaCorta(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            val articulos = pedido.items.sumOf { it.cantidad }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (articulos == 1) "1 artículo" else "$articulos artículos",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = pedido.total.aMoneda(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
