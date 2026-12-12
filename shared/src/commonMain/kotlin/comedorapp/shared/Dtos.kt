@@ -1,4 +1,4 @@
-package comedorapp.shared
+﻿package comedorapp.shared
 
 import kotlinx.serialization.Serializable
 
@@ -53,7 +53,8 @@ data class ProductoDto(
     val empaquetado: Boolean = false,
     val imagenUrl: String? = null,
     val stock: Int = 0,
-    val calificacionPromedio: Double? = null
+    val calificacionPromedio: Double? = null,
+    val tiempoPreparacion: TiempoPreparacion = TiempoPreparacion.INMEDIATO
 )
 
 @Serializable
@@ -65,7 +66,8 @@ data class ProductoRequest(
     val disponible: Boolean = true,
     val empaquetado: Boolean = false,
     val imagenUrl: String? = null,
-    val stock: Int = 0
+    val stock: Int = 0,
+    val tiempoPreparacion: TiempoPreparacion = TiempoPreparacion.INMEDIATO
 )
 
 // ===================== PROMOCIONES =====================
@@ -108,7 +110,8 @@ data class PedidoProductoDto(
     val productoId: Int,
     val nombreProducto: String,
     val cantidad: Int,
-    val precioUnitario: Double
+    val precioUnitario: Double,
+    val tiempoPreparacion: TiempoPreparacion = TiempoPreparacion.INMEDIATO
 )
 
 @Serializable

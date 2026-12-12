@@ -1,14 +1,14 @@
 # Arquitectura - ComedorApp
 
 ## Estado del proyecto
-- **Fase actual:** Fase 3 — app móvil base (Compose Multiplatform) sobre Android.
+- **Fase actual:** Fase 4 en curso (rama `fase-4/persistencia`). Fases 0-3 completas en `main`.
 - **Módulos Gradle:** `shared` (DTOs/enums), `server` (Ktor + MySQL), `composeApp` (UI/lógica KMP), `androidApp` (launcher Android que depende de `composeApp`).
 - **Plataformas de la app:** Android (objetivo principal) y Desktop JVM (pruebas rápidas). El target Android de `composeApp` es una librería; `androidApp` es el único módulo de aplicación Android.
 - **Versiones clave:** Kotlin `2.1.10`, AGP `8.13.2`, Gradle `8.14.3`, Compose Multiplatform `1.7.3`, Ktor `3.1.1`, Koin `4.0.2`.
 - **SDK Android:** `compileSdk = 36` (+ minor `36.1`), `targetSdk = 36`, `minSdk = 26`, `buildToolsVersion = 36.1.0`. Verificado ejecutando en emulador API 37.
 - **API:** la app consume los endpoints reales de `docs/API.md`; `BASE_URL` se inyecta por build (debug `http://10.0.2.2:8080`, release HTTPS de Railway).
 - **Sesión:** JWT en `Authorization: Bearer`. Almacenamiento **temporal** del token (SharedPreferences en Android, memoria en Desktop); la migración a DataStore cifrado es de la Fase 4.
-
+- **Catálogo real (Parte A):** menú "Colonial UPT" sembrado en BD (10 categorías, 69 productos, 2 promociones). Cada producto incluye `tiempoPreparacion` (`INMEDIATO`, `DE_5_A_15`, `DE_10_A_25`) en tabla, DTO compartido y endpoints; la app muestra etiqueta de color y calcula "Tiempo estimado de preparación" (máximo del pedido/carrito). Imágenes vacías; la app usa ícono por categoría como placeholder. Los productos empaquetados conservan la regla de flujo existente.
 ## Estructura de la app (Fase 3)
 - `composeApp/src/commonMain/kotlin/comedorapp/`
   - `App.kt`: entrada común; decide entre splash, login y app autenticada.

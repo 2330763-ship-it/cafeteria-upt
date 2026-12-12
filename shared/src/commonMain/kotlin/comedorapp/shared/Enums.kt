@@ -1,4 +1,4 @@
-package comedorapp.shared
+﻿package comedorapp.shared
 
 import kotlinx.serialization.Serializable
 
@@ -27,4 +27,18 @@ enum class ReputacionEstado {
     ADVERTIDO,
     RESTRINGIDO,
     SOLO_PRESENCIAL
+}
+
+/** Tiempo estimado de preparación de un producto. */
+@Serializable
+enum class TiempoPreparacion(val minutosMin: Int, val minutosMax: Int) {
+    INMEDIATO(0, 0),
+    DE_5_A_15(5, 15),
+    DE_10_A_25(10, 25);
+
+    fun etiqueta(): String = when (this) {
+        INMEDIATO -> "Inmediato"
+        DE_5_A_15 -> "5-15 min"
+        DE_10_A_25 -> "10-25 min"
+    }
 }

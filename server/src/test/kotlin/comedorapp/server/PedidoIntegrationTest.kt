@@ -137,7 +137,7 @@ class PedidoIntegrationTest {
         val cats = client.get("/categorias")
         assertEquals(HttpStatusCode.OK, cats.status)
         val categorias = json.decodeFromString(ListSerializer(CategoriaDto.serializer()), cats.bodyAsText())
-        assertEquals(6, categorias.size)
+        assertEquals(10, categorias.size)
 
         val prods = client.get("/productos?categoria=${categorias.first().id}")
         assertEquals(HttpStatusCode.OK, prods.status)
@@ -148,7 +148,7 @@ class PedidoIntegrationTest {
         val promos = client.get("/promociones")
         assertEquals(HttpStatusCode.OK, promos.status)
         val promociones = json.decodeFromString(ListSerializer(PromocionDto.serializer()), promos.bodyAsText())
-        assertTrue(promociones.size >= 3)
+        assertTrue(promociones.size >= 2)
     }
 
     @Test

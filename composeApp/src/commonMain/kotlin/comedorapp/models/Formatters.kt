@@ -1,7 +1,8 @@
-package comedorapp.models
+﻿package comedorapp.models
 
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.ReputacionEstado
+import comedorapp.shared.TiempoPreparacion
 import kotlin.math.abs
 import kotlin.math.round
 
@@ -37,3 +38,12 @@ fun ReputacionEstado.etiqueta(): String = when (this) {
     ReputacionEstado.RESTRINGIDO -> "Restringido"
     ReputacionEstado.SOLO_PRESENCIAL -> "Solo presencial"
 }
+
+fun TiempoPreparacion.etiqueta(): String = when (this) {
+    TiempoPreparacion.INMEDIATO -> "Inmediato"
+    TiempoPreparacion.DE_5_A_15 -> "5-15 min"
+    TiempoPreparacion.DE_10_A_25 -> "10-25 min"
+}
+
+fun List<TiempoPreparacion>.maxTiempo(): TiempoPreparacion? =
+    this.maxByOrNull { it.minutosMax }

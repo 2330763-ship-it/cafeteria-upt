@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import comedorapp.models.UiState
 import comedorapp.models.aMoneda
 import comedorapp.models.fechaCorta
+import comedorapp.models.maxTiempo
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
 import comedorapp.ui.ComedorViewModel
@@ -42,6 +43,7 @@ import comedorapp.ui.components.EmptyState
 import comedorapp.ui.components.ErrorState
 import comedorapp.ui.components.EstadoBadge
 import comedorapp.ui.components.LoadingState
+import comedorapp.ui.components.TiempoPreparacionBadge
 
 /** Seguimiento del pedido activo: estado, código de recogida y acciones. */
 @Composable
@@ -156,6 +158,19 @@ private fun PedidoActivo(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                     )
+                }
+                val tiempoMax = pedido.items.map { it.tiempoPreparacion }.maxTiempo()
+                if (tiempoMax != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Tiempo estimado de preparación:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TiempoPreparacionBadge(tiempo = tiempoMax, compacto = true)
+                    }
                 }
             }
         }

@@ -52,14 +52,14 @@ Lista categorías. Respuesta `200`: `[{ "id": 1, "nombre": "Desayunos" }]`
 ```
 
 ### GET /productos?categoria={id}
-Lista productos (opcionalmente filtrados por categoría). Incluye `calificacionPromedio`.
+Lista productos (opcionalmente filtrados por categoría). Incluye `calificacionPromedio` y `tiempoPreparacion` (INMEDIATO | DE_5_A_15 | DE_10_A_25, minutos 0-0, 5-15, 10-25).
 
 ### GET /productos/{id}
 Detalle de producto.
 
 ### POST /productos (auth EMPLEADO)
 ```json
-{ "categoriaId": 1, "nombre": "Chilaquiles", "descripcion": "...", "precio": 45.0, "disponible": true, "empaquetado": false, "imagenUrl": null, "stock": 20 }
+{ "categoriaId": 1, "nombre": "Chilaquiles", "descripcion": "...", "precio": 45.0, "disponible": true, "empaquetado": false, "imagenUrl": null, "stock": 20, "tiempoPreparacion": "DE_5_A_15" }
 ```
 
 ### PUT /productos/{id} (auth EMPLEADO)

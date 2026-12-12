@@ -35,8 +35,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import comedorapp.models.CartItem
 import comedorapp.models.aMoneda
+import comedorapp.models.maxTiempo
 import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.components.EmptyState
+import comedorapp.ui.components.TiempoPreparacionBadge
 
 /** Carrito con cantidades editables, subtotales y total. */
 @Composable
@@ -98,7 +100,7 @@ fun CarritoScreen(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (vm.carritoCantidadTotal == 1) "1 artículo" else "${vm.carritoCantidadTotal} artículos",
                         style = MaterialTheme.typography.bodyMedium,
@@ -111,6 +113,18 @@ fun CarritoScreen(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                     )
+                }
+                val tiempoMax = vm.carrito.map { it.producto.tiempoPreparacion }.maxTiempo()
+                if (tiempoMax != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Tiempo estimado de preparación:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TiempoPreparacionBadge(tiempo = tiempoMax, compacto = true)
+                    }
                 }
                 HorizontalDivider()
                 Button(

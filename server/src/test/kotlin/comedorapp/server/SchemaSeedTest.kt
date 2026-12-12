@@ -44,9 +44,9 @@ class SchemaSeedTest {
             assertEquals(7, usuarios, "Debe haber 2 empleados + 5 estudiantes")
             assertEquals(2, empleados)
             assertEquals(5, alumnos)
-            assertEquals(6, categorias)
-            assertEquals(25, productos)
-            assertEquals(3, promociones)
+            assertEquals(10, categorias)
+            assertEquals(69, productos)
+            assertEquals(2, promociones)
             assertTrue(pedidos >= 3, "Debe haber pedidos de ejemplo")
             assertTrue(resenas >= 4, "Debe haber reseñas de ejemplo")
             assertTrue(mensajes >= 2, "Debe haber mensajes de ejemplo")
@@ -62,7 +62,7 @@ class SchemaSeedTest {
 
         transaction {
             assertEquals(7, UsuariosTable.selectAll().count())
-            assertEquals(25, ProductosTable.selectAll().count())
+            assertEquals(69, ProductosTable.selectAll().count())
         }
     }
 }

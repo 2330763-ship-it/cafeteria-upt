@@ -1,4 +1,4 @@
-package comedorapp.server.services
+﻿package comedorapp.server.services
 
 import comedorapp.server.auth.ApiException
 import comedorapp.server.db.DatabaseFactory.dbQuery
@@ -74,6 +74,7 @@ class MenuService {
             it[empaquetado] = req.empaquetado
             it[imagenUrl] = req.imagenUrl?.trim()?.ifBlank { null }
             it[stock] = req.stock
+            it[tiempoPreparacion] = req.tiempoPreparacion
         } get ProductosTable.id
         ProductosTable.selectAll().where { ProductosTable.id eq id }.single().toProductoDto(null)
     }
@@ -90,6 +91,7 @@ class MenuService {
             it[empaquetado] = req.empaquetado
             it[imagenUrl] = req.imagenUrl?.trim()?.ifBlank { null }
             it[stock] = req.stock
+            it[tiempoPreparacion] = req.tiempoPreparacion
         }
         if (updated == 0) throw ApiException(HttpStatusCode.NotFound, "Producto no encontrado", "PRODUCT_NOT_FOUND")
         ProductosTable.selectAll().where { ProductosTable.id eq id }.single().toProductoDto(null)
@@ -176,6 +178,7 @@ class MenuService {
         imagenUrl = this[ProductosTable.imagenUrl],
         stock = this[ProductosTable.stock],
         calificacionPromedio = promedio,
+        tiempoPreparacion = this[ProductosTable.tiempoPreparacion],
     )
 
     private fun ResultRow.toPromocionDto(): PromocionDto = PromocionDto(

@@ -1,16 +1,24 @@
-package comedorapp.ui.components
+﻿package comedorapp.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import comedorapp.models.etiqueta
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.ReputacionEstado
+import comedorapp.shared.TiempoPreparacion
 
 @Composable
 private fun ColoresBadge(estado: EstadoPedido): Pair<Color, Color> = when (estado) {
@@ -81,5 +89,42 @@ fun ReputacionBadge(
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
+    }
+}
+
+/** Punto de color + texto para el tiempo de preparación. */
+@Composable
+fun TiempoPreparacionBadge(
+    tiempo: TiempoPreparacion,
+    modifier: Modifier = Modifier,
+    compacto: Boolean = false,
+) {
+    val color = when (tiempo) {
+        TiempoPreparacion.INMEDIATO -> Color(0xFF2E7D32)   // verde
+        TiempoPreparacion.DE_5_A_15 -> Color(0xFFF9A825)   // amarillo
+        TiempoPreparacion.DE_10_A_25 -> Color(0xFFD81B60)  // rosa
+    }
+    val fondo = color.copy(alpha = 0.12f)
+    Surface(
+        color = fondo,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (compacto) 7.dp else 9.dp)
+                    .background(color, CircleShape)
+            )
+            Text(
+                text = tiempo.etiqueta(),
+                style = if (compacto) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+            )
+        }
     }
 }

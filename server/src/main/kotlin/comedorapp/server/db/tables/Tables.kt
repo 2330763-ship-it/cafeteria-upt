@@ -1,8 +1,9 @@
-package comedorapp.server.db.tables
+﻿package comedorapp.server.db.tables
 
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.ReputacionEstado
 import comedorapp.shared.Rol
+import comedorapp.shared.TiempoPreparacion
 import org.jetbrains.exposed.sql.ReferenceOption
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.kotlin.datetime.CurrentDateTime
@@ -52,6 +53,8 @@ object ProductosTable : Table("productos") {
     val empaquetado = bool("empaquetado").default(false)
     val imagenUrl = varchar("imagen_url", 500).nullable()
     val stock = integer("stock").default(0)
+    val tiempoPreparacion = enumerationByName("tiempo_preparacion", 20, TiempoPreparacion::class)
+        .default(TiempoPreparacion.INMEDIATO)
 
     override val primaryKey = PrimaryKey(id)
 }

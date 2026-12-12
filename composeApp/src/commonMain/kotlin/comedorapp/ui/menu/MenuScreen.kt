@@ -1,4 +1,4 @@
-package comedorapp.ui.menu
+﻿package comedorapp.ui.menu
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,7 @@ import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.components.EmptyState
 import comedorapp.ui.components.ErrorState
 import comedorapp.ui.components.LoadingState
+import comedorapp.ui.components.TiempoPreparacionBadge
 
 /** Pantalla de menú: promociones, chips de categorías y productos. */
 @Composable
@@ -56,6 +59,9 @@ fun MenuScreen(
     onAgregar: (ProductoDto) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val categorias = (vm.categorias as? UiState.Success)?.data.orEmpty()
+    val iconoPorCategoria = categorias.associate { it.id to iconoParaCategoria(it.nombre) }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -94,7 +100,7 @@ fun MenuScreen(
             is UiState.Loading -> item(key = "productos-loading") {
                 LoadingState(
                     modifier = Modifier.fillMaxWidth().height(240.dp),
-                    mensaje = "Cargando productos…",
+                    mensaje = "Cargando productos...",
                 )
             }
 
@@ -120,6 +126,7 @@ fun MenuScreen(
                     items(estado.data, key = { it.id }) { producto ->
                         ProductoCard(
                             producto = producto,
+                            icono = iconoPorCategoria[producto.categoriaId] ?: Icons.Filled.Fastfood,
                             onVerDetalle = { onProductoClick(producto) },
                             onAgregar = { onAgregar(producto) },
                         )
@@ -132,7 +139,7 @@ fun MenuScreen(
 @Composable
 private fun PromocionesSection(vm: ComedorViewModel) {
     when (val estado = vm.promociones) {
-        is UiState.Loading -> RowProgress("Cargando promociones…")
+        is UiState.Loading -> RowProgress("Cargando promociones...")
         is UiState.Failure -> InlineError(estado.message) { vm.recargarPromociones() }
         is UiState.Success -> {
             if (estado.data.isEmpty()) {
@@ -211,7 +218,7 @@ private fun PromoCard(promo: PromocionDto) {
 @Composable
 private fun CategoriasSection(vm: ComedorViewModel) {
     when (val estado = vm.categorias) {
-        is UiState.Loading -> RowProgress("Cargando categorías…")
+        is UiState.Loading -> RowProgress("Cargando categorías...")
         is UiState.Failure -> InlineError(estado.message) { vm.recargarCategorias() }
         is UiState.Success -> {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -237,6 +244,7 @@ private fun CategoriasSection(vm: ComedorViewModel) {
 @Composable
 private fun ProductoCard(
     producto: ProductoDto,
+    icono: ImageVector,
     onVerDetalle: () -> Unit,
     onAgregar: () -> Unit,
 ) {
@@ -255,7 +263,7 @@ private fun ProductoCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.Fastfood,
+                        imageVector = icono,
                         contentDescription = null,
                         modifier = Modifier.size(30.dp),
                     )
@@ -301,12 +309,16 @@ private fun ProductoCard(
                         )
                     }
                 }
-                if (producto.empaquetado) {
-                    Text(
-                        text = "Para llevar",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TiempoPreparacionBadge(tiempo = producto.tiempoPreparacion, compacto = true)
+                    if (producto.empaquetado) {
+                        Text(
+                            text = "Para llevar",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
                 }
                 if (!producto.disponible) {
                     Text(
@@ -362,4 +374,10 @@ private fun InlineError(mensaje: String, onReintentar: () -> Unit) {
             TextButton(onClick = onReintentar) { Text("Reintentar") }
         }
     }
+}
+
+fun iconoParaCategoria(nombre: String): ImageVector = when (nombre.trim().lowercase()) {
+    "tienda" -> Icons.Filled.ShoppingCart
+    "bebidas" -> Icons.Filled.Star // fallback seguro; visualmente distinto
+    else -> Icons.Filled.Fastfood
 }

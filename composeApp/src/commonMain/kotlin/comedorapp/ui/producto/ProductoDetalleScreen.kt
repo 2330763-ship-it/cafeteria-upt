@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import comedorapp.models.aMoneda
 import comedorapp.shared.ProductoDto
 import comedorapp.ui.ComedorViewModel
+import comedorapp.ui.components.TiempoPreparacionBadge
 
 /**
  * Detalle de un producto con selector de cantidad y acción para agregarlo al carrito.
@@ -139,6 +140,14 @@ fun ProductoDetalleScreen(
                 if (producto.stock > 0) {
                     Etiqueta("Stock: ${producto.stock}")
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Tiempo de preparación:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TiempoPreparacionBadge(tiempo = producto.tiempoPreparacion)
             }
 
             OutlinedCard(modifier = Modifier.fillMaxWidth()) {

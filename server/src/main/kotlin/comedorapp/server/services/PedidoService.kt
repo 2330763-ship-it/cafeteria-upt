@@ -331,8 +331,14 @@ class PedidoService(
 
     private fun mapPedido(row: ResultRow, nombreUsuario: String?): PedidoDto {
         val pedidoId = row[PedidosTable.id]
-        val items = (PedidoProductosTable innerJoin ProductosTable)
-            .select(PedidoProductosTable.productoId, ProductosTable.nombre, PedidoProductosTable.cantidad, PedidoProductosTable.precio)
+                val items = (PedidoProductosTable innerJoin ProductosTable)
+            .select(
+                PedidoProductosTable.productoId,
+                ProductosTable.nombre,
+                PedidoProductosTable.cantidad,
+                PedidoProductosTable.precio,
+                ProductosTable.tiempoPreparacion,
+            )
             .where { PedidoProductosTable.pedidoId eq pedidoId }
             .map {
                 PedidoProductoDto(
@@ -340,6 +346,7 @@ class PedidoService(
                     nombreProducto = it[ProductosTable.nombre],
                     cantidad = it[PedidoProductosTable.cantidad],
                     precioUnitario = it[PedidoProductosTable.precio].toDouble(),
+                    tiempoPreparacion = it[ProductosTable.tiempoPreparacion],
                 )
             }
         return PedidoDto(

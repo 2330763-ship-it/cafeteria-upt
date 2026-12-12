@@ -4,6 +4,7 @@ import comedorapp.server.db.tables.*
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.ReputacionEstado
 import comedorapp.shared.Rol
+import comedorapp.shared.TiempoPreparacion
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
@@ -69,49 +70,124 @@ object SeedData {
                 } get UsuariosTable.id
             }
 
-            // --- Categorías (6) ---
-            val catNombres = listOf("Desayunos", "Comidas", "Bebidas", "Snacks", "Postres", "Ensaladas")
+            // --- Categorías (10) ---
+            val catNombres = listOf(
+                "Ensaladas y Fruta",
+                "Sándwiches",
+                "Tortas",
+                "Pasta",
+                "Varios",
+                "Cocina Mexicana",
+                "Plato Fuerte",
+                "Tienda",
+                "Bebidas",
+                "Extras"
+            )
             val catIds = catNombres.map { nombre ->
                 CategoriasTable.insert { it[CategoriasTable.nombre] = nombre } get CategoriasTable.id
             }
-            val desayunos = catIds[0]
-            val comidas = catIds[1]
-            val bebidas = catIds[2]
-            val snacks = catIds[3]
-            val postres = catIds[4]
-            val ensaladas = catIds[5]
+            val ensaladas = catIds[0]
+            val sandwiches = catIds[1]
+            val tortas = catIds[2]
+            val pasta = catIds[3]
+            val varios = catIds[4]
+            val cocinaMex = catIds[5]
+            val platoFuerte = catIds[6]
+            val tienda = catIds[7]
+            val bebidas = catIds[8]
+            val extras = catIds[9]
 
-            // --- Productos (25) ---
+            // --- Productos (70) ---
             data class P(
-                val cat: Int, val nombre: String, val desc: String, val precio: Double,
-                val empaquetado: Boolean = false, val stock: Int = 20
+                val cat: Int,
+                val nombre: String,
+                val desc: String,
+                val precio: Double,
+                val tiempo: TiempoPreparacion,
+                val empaquetado: Boolean = false,
+                val stock: Int = 50
             )
+
             val productos = listOf(
-                P(desayunos, "Molletes", "2 molletes con frijoles, queso y pico de gallo", 35.0),
-                P(desayunos, "Chilaquiles verdes", "Chilaquiles con crema, queso y cebolla", 45.0),
-                P(desayunos, "Huevos al gusto", "Huevos revueltos o estrellados con frijoles", 40.0),
-                P(desayunos, "Hot cakes", "3 hot cakes con miel y fruta", 38.0),
-                P(comidas, "Torta de milanesa", "Torta con milanesa, aguacate, jitomate y jalapeño", 50.0, empaquetado = true),
-                P(comidas, "Burrito de pollo", "Burrito grande de pollo con arroz y frijoles", 48.0, empaquetado = true),
-                P(comidas, "Enchiladas rojas", "3 enchiladas rojas con pollo y crema", 55.0),
-                P(comidas, "Hamburguesa sencilla", "Hamburguesa con queso, lechuga y jitomate", 52.0),
-                P(comidas, "Quesadillas (3 pzas)", "Quesadillas de queso con salsa", 30.0),
-                P(bebidas, "Agua de horchata", "Vaso 500 ml", 18.0),
-                P(bebidas, "Agua de jamaica", "Vaso 500 ml", 18.0),
-                P(bebidas, "Café americano", "Café caliente 350 ml", 20.0),
-                P(bebidas, "Licuado de plátano", "Licuado con leche 500 ml", 28.0),
-                P(bebidas, "Botella de agua", "Agua natural 600 ml", 15.0, empaquetado = true),
-                P(snacks, "Papas a la francesa", "Porción individual", 32.0),
-                P(snacks, "Nachos con queso", "Nachos con queso amarillo", 35.0),
-                P(snacks, "Sandwich de jamón", "Sandwich frío con jamón y queso", 28.0, empaquetado = true),
-                P(snacks, "Galletas de avena", "Paquete con 4 galletas", 18.0, empaquetado = true),
-                P(postres, "Gelatina", "Gelatina de sabor", 15.0, empaquetado = true),
-                P(postres, "Pay de limón", "Rebanada de pay de limón", 25.0),
-                P(postres, "Fruta de temporada", "Vaso con fruta picada", 22.0, empaquetado = true),
-                P(ensaladas, "Ensalada César", "Lechuga, pollo, crutones y aderezo", 45.0),
-                P(ensaladas, "Ensalada mixta", "Lechuga, jitomate, pepino y zanahoria", 35.0),
-                P(ensaladas, "Ensalada de atún", "Atún, lechuga, elote y mayonesa", 42.0),
-                P(comidas, "Tacos dorados (4 pzas)", "Tacos dorados de papa con crema y lechuga", 38.0)
+                // Ensaladas y Fruta
+                P(ensaladas, "Vaso de fruta", "", 25.0, TiempoPreparacion.INMEDIATO),
+                P(ensaladas, "Vaso de verdura", "", 20.0, TiempoPreparacion.INMEDIATO),
+                P(ensaladas, "Ensalada de la casa", "", 40.0, TiempoPreparacion.INMEDIATO),
+                P(ensaladas, "Ensalada de pollo", "", 45.0, TiempoPreparacion.INMEDIATO),
+                P(ensaladas, "Ensalada de atún", "", 45.0, TiempoPreparacion.INMEDIATO),
+                P(ensaladas, "Aguacate relleno de atún", "", 60.0, TiempoPreparacion.DE_5_A_15),
+                // Sándwiches
+                P(sandwiches, "Sándwich de jamón", "", 30.0, TiempoPreparacion.INMEDIATO),
+                P(sandwiches, "Sándwich de pollo", "", 35.0, TiempoPreparacion.INMEDIATO),
+                // Tortas
+                P(tortas, "Torta de jamón", "", 30.0, TiempoPreparacion.INMEDIATO),
+                P(tortas, "Torta de pollo", "", 35.0, TiempoPreparacion.INMEDIATO),
+                P(tortas, "Torta de salchicha", "", 35.0, TiempoPreparacion.DE_5_A_15),
+                P(tortas, "Torta de milanesa de pollo", "", 50.0, TiempoPreparacion.DE_5_A_15),
+                P(tortas, "Torta del día", "El contenido depende del menú del día", 35.0, TiempoPreparacion.INMEDIATO),
+                // Pasta
+                P(pasta, "Bowl de pasta", "200 g de pasta con salsa blanca o roja y 60 g de proteína a elegir: carne molida, pollo o jamón", 60.0, TiempoPreparacion.DE_5_A_15),
+                // Varios
+                P(varios, "Huevos al gusto (1 ingrediente)", "", 45.0, TiempoPreparacion.DE_10_A_25),
+                P(varios, "Huevos al gusto (2 ingredientes)", "", 50.0, TiempoPreparacion.DE_10_A_25),
+                P(varios, "Burrito del día", "", 40.0, TiempoPreparacion.DE_10_A_25),
+                P(varios, "Burrito de milanesa", "", 45.0, TiempoPreparacion.DE_10_A_25),
+                P(varios, "Hot dog (1 pieza)", "", 25.0, TiempoPreparacion.DE_10_A_25),
+                P(varios, "Hot dog (3 piezas)", "", 60.0, TiempoPreparacion.DE_10_A_25),
+                P(varios, "Hamburguesa", "", 55.0, TiempoPreparacion.DE_10_A_25),
+                // Cocina Mexicana
+                P(cocinaMex, "Tacos dorados", "De pollo, servidos en vaso con salsa, queso, crema y lechuga", 40.0, TiempoPreparacion.DE_5_A_15),
+                P(cocinaMex, "Enchiladas", "", 40.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Tulancingueñas", "", 40.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Tulancingueñas fritas", "", 40.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Morelianas", "Jamón, chorizo o pollo", 40.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Enmoladas", "", 40.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Sopes", "Pollo o chorizo", 35.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Sope de milanesa", "60 g", 45.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Molletes", "", 30.0, TiempoPreparacion.DE_5_A_15),
+                P(cocinaMex, "Quesadillas", "", 30.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Quesadillas de masa preparadas", "3 piezas", 55.0, TiempoPreparacion.DE_5_A_15),
+                P(cocinaMex, "Guajolote sencillo", "", 30.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Guajolote de pollo o chorizo", "", 35.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Sincronizada", "", 30.0, TiempoPreparacion.DE_10_A_25),
+                P(cocinaMex, "Sincronizada de bistec", "", 45.0, TiempoPreparacion.DE_10_A_25),
+                // Plato Fuerte
+                P(platoFuerte, "Chilaquiles", "Con pollo, milanesa o asada, crema, queso, lechuga y cebolla", 45.0, TiempoPreparacion.DE_5_A_15),
+                P(platoFuerte, "Enchiladas suizas", "Rellenas de pollo", 55.0, TiempoPreparacion.DE_10_A_25),
+                P(platoFuerte, "Milanesa con chilaquiles o dobladas", "", 55.0, TiempoPreparacion.DE_10_A_25),
+                P(platoFuerte, "Milanesa con dobladas suizas", "", 60.0, TiempoPreparacion.DE_10_A_25),
+                P(platoFuerte, "Carne asada con chilaquiles o dobladas", "", 55.0, TiempoPreparacion.DE_10_A_25),
+                P(platoFuerte, "Carne asada con dobladas suizas", "", 60.0, TiempoPreparacion.DE_10_A_25),
+                // Tienda
+                P(tienda, "Pan dulce", "", 10.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(tienda, "Pastes", "", 25.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(tienda, "Palomitas", "", 15.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(tienda, "Papas preparadas", "", 25.0, TiempoPreparacion.INMEDIATO),
+                P(tienda, "Chicharrones preparados", "", 20.0, TiempoPreparacion.INMEDIATO),
+                P(tienda, "Sopa Maruchan", "", 25.0, TiempoPreparacion.DE_5_A_15),
+                P(tienda, "Helado", "", 30.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(tienda, "Paleta", "", 30.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(tienda, "Ensalada de manzana", "", 25.0, TiempoPreparacion.INMEDIATO),
+                P(tienda, "Tapioca", "", 25.0, TiempoPreparacion.INMEDIATO),
+                P(tienda, "Arroz con leche", "", 20.0, TiempoPreparacion.INMEDIATO),
+                P(tienda, "Gelatina", "", 20.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(tienda, "Flan", "", 20.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(tienda, "Yogurt", "", 15.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                // Bebidas
+                P(bebidas, "Yogurt bebible", "", 20.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(bebidas, "Licuado", "Plátano, chocolate o fresa", 30.0, TiempoPreparacion.DE_5_A_15),
+                P(bebidas, "Botella de agua 500 ml", "", 10.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(bebidas, "Botella de agua 1 L", "", 15.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(bebidas, "Botella de agua 1.5 L", "", 20.0, TiempoPreparacion.INMEDIATO, empaquetado = true),
+                P(bebidas, "Agua de sabor 1/2 L", "", 20.0, TiempoPreparacion.INMEDIATO),
+                P(bebidas, "Jugo de naranja 1/2 L", "", 40.0, TiempoPreparacion.INMEDIATO),
+                P(bebidas, "Jugo verde 1/2 L", "", 40.0, TiempoPreparacion.DE_5_A_15),
+                P(bebidas, "Café americano (chico)", "", 15.0, TiempoPreparacion.INMEDIATO),
+                P(bebidas, "Café americano (grande)", "", 20.0, TiempoPreparacion.INMEDIATO),
+                P(bebidas, "Café de especialidad (chico)", "Capuchino, moka o vainilla", 20.0, TiempoPreparacion.INMEDIATO),
+                P(bebidas, "Café de especialidad (grande)", "Capuchino, moka o vainilla", 25.0, TiempoPreparacion.INMEDIATO),
+                // Extras
+                P(extras, "Ingrediente extra", "Se agrega a cualquier platillo", 10.0, TiempoPreparacion.INMEDIATO),
             )
 
             val productoIds = productos.map { p ->
@@ -124,30 +200,24 @@ object SeedData {
                     it[empaquetado] = p.empaquetado
                     it[imagenUrl] = null
                     it[stock] = p.stock
+                    it[tiempoPreparacion] = p.tiempo
                 } get ProductosTable.id
             }
 
-            // --- Promociones (3) ---
+            // --- Promociones (2) ---
             val vigente = Clock.System.now().plus(30, DateTimeUnit.DAY, TimeZone.UTC)
                 .toLocalDateTime(TimeZone.UTC)
             PromocionesTable.insert {
-                it[titulo] = "Combo Desayuno"
-                it[descripcion] = "Molletes + Café americano a precio especial"
-                it[precioCombo] = BigDecimal.valueOf(48.0)
+                it[titulo] = "Combo torta de jamón + agua 500 ml"
+                it[descripcion] = "Torta de jamón con botella de agua 500 ml a precio especial"
+                it[precioCombo] = BigDecimal.valueOf(35.0)
                 it[vigenteHasta] = vigente
                 it[activa] = true
             }
             PromocionesTable.insert {
-                it[titulo] = "Combo Estudiante"
-                it[descripcion] = "Torta de milanesa + Agua de horchata"
-                it[precioCombo] = BigDecimal.valueOf(60.0)
-                it[vigenteHasta] = vigente
-                it[activa] = true
-            }
-            PromocionesTable.insert {
-                it[titulo] = "Snack Feliz"
-                it[descripcion] = "Nachos con queso + Agua de jamaica"
-                it[precioCombo] = BigDecimal.valueOf(45.0)
+                it[titulo] = "Combo hot dog x3 + agua de sabor"
+                it[descripcion] = "Hot dog (3 piezas) con agua de sabor 1/2 L"
+                it[precioCombo] = BigDecimal.valueOf(75.0)
                 it[vigenteHasta] = vigente
                 it[activa] = true
             }
@@ -188,16 +258,18 @@ object SeedData {
                 return pedidoId
             }
 
-            val pedidoListo = crearPedido(alumnos[0], EstadoPedido.LISTO, listOf(0 to 1, 11 to 1), 15)
-            val pedidoPrep = crearPedido(alumnos[1], EstadoPedido.EN_PREPARACION, listOf(4 to 1, 9 to 2), 10)
-            crearPedido(alumnos[2], EstadoPedido.ENTREGADO, listOf(6 to 1), 60)
+            // Índices de referencia en la lista productos:
+            // 0 = Vaso de fruta, 8 = Torta de jamón, 58 = Botella de agua 500 ml, 19 = Hot dog (3 piezas)
+            val pedidoListo = crearPedido(alumnos[0], EstadoPedido.LISTO, listOf(8 to 1, 58 to 1), 15)
+            val pedidoPrep = crearPedido(alumnos[1], EstadoPedido.EN_PREPARACION, listOf(0 to 1, 62 to 2), 10)
+            crearPedido(alumnos[2], EstadoPedido.ENTREGADO, listOf(21 to 1), 60) // Tacos dorados
 
             // --- Reseñas (algunas) ---
             val resenas = listOf(
-                Triple(alumnos[0], productoIds[0], 5 to "Muy buenos molletes, bien servidos."),
-                Triple(alumnos[1], productoIds[4], 4 to "La torta está rica, pero tardó un poco."),
-                Triple(alumnos[2], productoIds[11], 5 to "Café perfecto para la mañana."),
-                Triple(alumnos[3], productoIds[15], 3 to "Las papas estaban un poco frías.")
+                Triple(alumnos[0], productoIds[8], 5 to "Muy buena torta, bien servida."),
+                Triple(alumnos[1], productoIds[21], 4 to "Los tacos dorados están ricos."),
+                Triple(alumnos[2], productoIds[64], 5 to "El café americano está perfecto para la mañana."),
+                Triple(alumnos[3], productoIds[45], 3 to "Las palomitas estaban un poco frías.")
             )
             resenas.forEach { (alumnoId, prodId, califComent) ->
                 ResenasTable.insert {
