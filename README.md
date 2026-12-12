@@ -102,7 +102,7 @@ El repo usa (ver `gradle/libs.versions.toml`): Kotlin `2.1.10`, AGP `8.7.3`, Com
 ## Estado por fases
 - [x] Fase 0: Checklist de entorno y documentación de pasos manuales (este apartado)
 - [x] Fase 1: Estructura monorepo, Gradle, shared, server base, esquema + seed
-- [ ] Fase 2: Auth JWT, menú, pedidos, máquina de estados, reputación, jobs
+- [x] Fase 2: Auth JWT, menú, pedidos, máquina de estados, reputación, jobs
 - [ ] Fase 3: App móvil base (tema, navegación, login, menú, carrito)
 - [ ] Fase 4: Persistencia local (Room + DataStore), QR, historial
 - [ ] Fase 5: Push FCM, confirmación "Voy por él", límite de recogida

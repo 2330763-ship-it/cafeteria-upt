@@ -1,49 +1,198 @@
-# API - ComedorApp
+# API - ComedorApp (Fase 2)
 
-Base URL (local): `http://localhost:8080`
-Base URL (producción): configurar con URL de Railway.
+Base URL (local): `http://localhost:8080`  
+Base URL (producción): URL del servicio en Railway.
 
 ## Convenciones
 - JSON en requests/responses (`Content-Type: application/json`).
 - Autenticación: `Authorization: Bearer <JWT>` en endpoints protegidos.
-- Errores: `{ "error": "mensaje", "codigo": "CODIGO_OPCIONAL" }`.
+- Errores: `{ "error": "mensaje", "codigo": "CODIGO" }`.
+- Fechas/horas en formato ISO-8601 (UTC), ej. `2026-05-13T14:30:00`.
+- Roles: `ESTUDIANTE`, `EMPLEADO`.
 
-## Endpoints (planificados)
+## Salud
+- `GET /` → `{ "app": "ComedorApp API", "status": "ok" }`
+- `GET /health` → `{ "status": "healthy" }`
 
-### Salud
-- `GET /` -> estado básico
-- `GET /health` -> healthcheck
+## Auth
+### POST /auth/registro
+Crea cuenta de estudiante.
+```json
+{ "nombre": "Ana García", "correo": "ana@upt.edu.mx", "password": "Password123!" }
+```
+Respuesta `201`:
+```json
+{ "token": "<jwt>", "usuario": { "id": 1, "nombre": "Ana García", "correo": "ana@upt.edu.mx", "rol": "ESTUDIANTE", "reputacionEstado": "NORMAL", "restringidoHasta": null } }
+```
+Notas: el registro público siempre crea rol `ESTUDIANTE`. Correos duplicados → `409`.
 
-### Auth (Fase 2)
-- `POST /auth/registro`
-- `POST /auth/login`
-- `GET /me`
-- `POST /dispositivos`
+### POST /auth/login
+```json
+{ "correo": "alumno1@upt.edu.mx", "password": "Alumno123!" }
+```
+Respuesta `200`: igual que registro (`token` + `usuario`). Credenciales inválidas → `401`.
 
-### Menú (Fase 2)
-- `GET /categorias`
-- `GET /productos?categoria=`
-- `GET /promociones`
+### GET /me (auth)
+Devuelve el usuario actual (incluye estado de reputación).
 
-### Pedidos estudiante (Fase 2/4)
-- `POST /pedidos`
-- `GET /pedidos`
-- `GET /pedidos/{id}`
-- `POST /pedidos/{id}/confirmar`
-- `POST /pedidos/{id}/cancelar`
-- `POST /pedidos/{id}/llegue`
+### POST /dispositivos (auth)
+Registra token FCM del dispositivo.
+```json
+{ "tokenFcm": "<token-fcm>", "plataforma": "ANDROID" }
+```
+Respuesta `201`: `{ "mensaje": "Dispositivo registrado" }`. Es idempotente por usuario+token.
 
-### Empleado (Fase 2/6)
-- `GET /empleado/pedidos?estado=`
-- `PATCH /empleado/pedidos/{id}/estado`
-- `POST /empleado/pedidos/validar-qr`
-- CRUD productos/promociones, PATCH disponibilidad/stock
+## Menú
+### GET /categorias
+Lista categorías. Respuesta `200`: `[{ "id": 1, "nombre": "Desayunos" }]`
 
-### Interacción (Fase 7)
-- `POST/GET /productos/{id}/resenas`
-- `GET/POST /pedidos/{id}/mensajes`
+### POST /categorias (auth EMPLEADO)
+```json
+{ "nombre": "Bebidas calientes" }
+```
 
-### Asistente IA (Fase 7)
-- `POST /asistente/chat`
+### GET /productos?categoria={id}
+Lista productos (opcionalmente filtrados por categoría). Incluye `calificacionPromedio`.
 
-> Detalle de payloads y códigos HTTP se completará al implementar cada fase.
+### GET /productos/{id}
+Detalle de producto.
+
+### POST /productos (auth EMPLEADO)
+```json
+{ "categoriaId": 1, "nombre": "Chilaquiles", "descripcion": "...", "precio": 45.0, "disponible": true, "empaquetado": false, "imagenUrl": null, "stock": 20 }
+```
+
+### PUT /productos/{id} (auth EMPLEADO)
+Actualiza producto completo (mismo body que POST).
+
+### DELETE /productos/{id} (auth EMPLEADO)
+Elimina producto.
+
+### PATCH /productos/{id}/disponibilidad (auth EMPLEADO)
+```json
+{ "disponible": false }
+```
+
+### PATCH /productos/{id}/stock (auth EMPLEADO)
+```json
+{ "stock": 15 }
+```
+
+### GET /promociones
+Lista promociones.
+
+### POST /promociones (auth EMPLEADO)
+```json
+{ "titulo": "Combo Desayuno", "descripcion": "...", "precioCombo": 48.0, "vigenteHasta": "2026-12-31T23:59:59", "activa": true }
+```
+
+### PUT /promociones/{id} (auth EMPLEADO)
+Actualiza promoción.
+
+### DELETE /promociones/{id} (auth EMPLEADO)
+Elimina promoción.
+
+## Pedidos (estudiante, auth)
+
+### POST /pedidos
+Crea pedido (estado inicial `PENDIENTE_CONFIRMACION`).
+```json
+{
+  "items": [{ "productoId": 1, "cantidad": 2 }, { "productoId": 5, "cantidad": 1 }],
+  "horaRecogida": "2026-05-13T14:30:00"
+}
+```
+Reglas:
+- Valida existencia, disponibilidad y stock.
+- Calcula total con precios actuales y guarda precio histórico por item.
+- Descuenta stock al crear.
+- Genera `codigoQr` único.
+- Rechaza si el usuario está `RESTRINGIDO` (dentro de los 7 días) o `SOLO_PRESENCIAL` (`403`).
+- Aplica recuperación automática a `NORMAL` si ya pasaron 30 días sin incumplimientos.
+
+### GET /pedidos
+Lista pedidos del usuario autenticado (más recientes primero).
+
+### GET /pedidos/{id}
+Detalle de pedido. El estudiante solo puede ver los suyos; el empleado puede ver cualquiera.
+
+### POST /pedidos/{id}/confirmar
+Confirma "Voy por él".
+- Solo el dueño.
+- Solo si está `PENDIENTE_CONFIRMACION`.
+- Solo dentro de la ventana de confirmación (`CONFIRMACION_MINUTOS`, default 5).
+- Cambia a `EN_PREPARACION` y guarda `confirmadoEn`.
+- Si la ventana expiró, el pedido se cancela y responde `409`.
+
+### POST /pedidos/{id}/cancelar
+Cancela pedido del dueño (solo `PENDIENTE_CONFIRMACION` o `EN_PREPARACION`). Devuelve stock.
+
+### POST /pedidos/{id}/llegue
+Marca intención de llegada (solo dueño, pedido `LISTO`). La validación GPS real se implementa en Fase 6.
+
+## Empleado (auth EMPLEADO)
+
+### GET /empleado/pedidos?estado=LISTO
+Lista pedidos (filtro opcional por estado: `PENDIENTE_CONFIRMACION`, `EN_PREPARACION`, `LISTO`, `ENTREGADO`, `NO_RECOGIDO`, `CANCELADO`).
+
+### PATCH /empleado/pedidos/{id}/estado
+```json
+{ "estado": "LISTO" }
+```
+Transiciones válidas:
+- `PENDIENTE_CONFIRMACION` → `EN_PREPARACION` | `CANCELADO`
+- `EN_PREPARACION` → `LISTO` | `CANCELADO`
+- `LISTO` → `ENTREGADO` | `NO_RECOGIDO`
+- `ENTREGADO` / `NO_RECOGIDO` / `CANCELADO` → (ninguna)
+
+Efectos:
+- Al pasar a `LISTO`: se fija `limiteRecogida = ahora + LIMITE_RECOGIDA_MINUTOS` (default 30).
+- Al pasar a `ENTREGADO`: se fija `entregadoEn`.
+- Al pasar a `CANCELADO`: se devuelve stock.
+
+### POST /empleado/pedidos/validar-qr
+```json
+{ "codigoQr": "PED-..." }
+```
+Valida el QR y marca el pedido como `ENTREGADO` (si está `EN_PREPARACION` o `LISTO`). Responde el pedido actualizado. Errores: QR no encontrado (`404`), ya entregado/cancelado/estado inválido (`409`).
+
+## Máquina de estados del pedido
+`PENDIENTE_CONFIRMACION` → `EN_PREPARACION` (confirmar "Voy por él") → `LISTO` (empleado) → `ENTREGADO` (QR/empleado)
+
+Salidas alternas:
+- `PENDIENTE_CONFIRMACION` → `CANCELADO` (usuario cancela o expira confirmación)
+- `EN_PREPARACION` → `CANCELADO` (usuario/empleado cancela)
+- `LISTO` → `NO_RECOGIDO` (expira límite de recogida / job)
+
+## Reputación (incumplimientos)
+Se registra incumplimiento cuando un pedido pasa a `NO_RECOGIDO`.
+- 1.º incumplimiento (últimos 30 días): `ADVERTIDO`.
+- 2.º: `RESTRINGIDO` por 7 días (`restringidoHasta`).
+- 3.º: `SOLO_PRESENCIAL`.
+- Recuperación: si no hay incumplimientos en los últimos 30 días, vuelve a `NORMAL` (se recalcula al consultar/crear pedido).
+
+Mientras está `RESTRINGIDO` (vigente) o `SOLO_PRESENCIAL`, no puede crear pedidos anticipados.
+
+## Jobs periódicos (servidor)
+Se ejecutan cada 30 segundos:
+1. **Cancelar pendientes sin confirmar**: pedidos `PENDIENTE_CONFIRMACION` con más de `CONFIRMACION_MINUTOS` (default 5) pasan a `CANCELADO` y devuelven stock.
+2. **Marcar no recogidos**: pedidos `LISTO` cuyo `limiteRecogida` ya venció pasan a `NO_RECOGIDO` y generan incumplimiento/reputación.
+
+## Códigos de error comunes
+- `400` validación / datos inválidos
+- `401` no autenticado / token inválido
+- `403` sin permisos / reputación restringida
+- `404` recurso no encontrado
+- `409` conflicto de estado (transición inválida, confirmación expirada, QR ya usado, correo duplicado)
+- `500` error interno
+
+## Usuarios de prueba (seed)
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Empleado | empleado@upt.edu.mx | Empleado123! |
+| Empleado | admin@upt.edu.mx | Empleado123! |
+| Estudiante | alumno1@upt.edu.mx | Alumno123! |
+| Estudiante | alumno2@upt.edu.mx | Alumno123! |
+| Estudiante | alumno3@upt.edu.mx | Alumno123! |
+| Estudiante | alumno4@upt.edu.mx | Alumno123! |
+| Estudiante | alumno5@upt.edu.mx | Alumno123! |

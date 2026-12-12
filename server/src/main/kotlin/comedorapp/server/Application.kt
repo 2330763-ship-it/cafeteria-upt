@@ -1,10 +1,24 @@
 package comedorapp.server
 
+import comedorapp.server.auth.ApiException
+import comedorapp.server.auth.JwtConfig
+import comedorapp.server.config.AppConfig
 import comedorapp.server.db.DatabaseFactory
 import comedorapp.server.db.SeedData
+import comedorapp.server.jobs.launchPedidosJobs
+import comedorapp.server.routes.authRoutes
+import comedorapp.server.routes.empleadoRoutes
+import comedorapp.server.routes.menuRoutes
+import comedorapp.server.routes.pedidoRoutes
+import comedorapp.server.services.AuthService
+import comedorapp.server.services.MenuService
+import comedorapp.server.services.PedidoService
+import comedorapp.server.services.ReputacionService
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
+import io.ktor.server.auth.*
+import io.ktor.server.auth.jwt.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.calllogging.*
@@ -25,12 +39,23 @@ fun main() {
 }
 
 fun Application.module() {
+    val config = AppConfig.fromEnv()
+    val jwtConfig = JwtConfig(config)
+
     configureSerialization()
     configureCors()
     configureMonitoring()
     configureStatusPages()
+    configureSecurity(jwtConfig)
     configureDatabase()
-    configureRouting()
+
+    val reputacionService = ReputacionService()
+    val authService = AuthService(jwtConfig)
+    val menuService = MenuService()
+    val pedidoService = PedidoService(config, reputacionService)
+
+    configureRouting(authService, menuService, pedidoService)
+    launchPedidosJobs(pedidoService)
 }
 
 fun Application.configureSerialization() {
@@ -68,12 +93,38 @@ fun Application.configureMonitoring() {
 
 fun Application.configureStatusPages() {
     install(StatusPages) {
+        exception<ApiException> { call, cause ->
+            call.respond(
+                cause.status,
+                mapOf("error" to cause.message, "codigo" to (cause.codigo ?: "ERROR"))
+            )
+        }
         exception<Throwable> { call, cause ->
             call.application.environment.log.error("Error no controlado", cause)
             call.respond(
                 HttpStatusCode.InternalServerError,
                 mapOf("error" to "Error interno del servidor", "codigo" to "INTERNAL_ERROR")
             )
+        }
+    }
+}
+
+fun Application.configureSecurity(jwtConfig: JwtConfig) {
+    install(Authentication) {
+        jwt("auth-jwt") {
+            realm = jwtConfig.realm
+            verifier(jwtConfig.verifier)
+            validate { credential ->
+                val userId = credential.payload.getClaim("userId").asInt()
+                val rol = credential.payload.getClaim("rol").asString()
+                if (userId != null && !rol.isNullOrBlank()) JWTPrincipal(credential.payload) else null
+            }
+            challenge { _, _ ->
+                call.respond(
+                    HttpStatusCode.Unauthorized,
+                    mapOf("error" to "Token inválido o no proporcionado", "codigo" to "UNAUTHORIZED")
+                )
+            }
         }
     }
 }
@@ -106,7 +157,11 @@ fun Application.configureDatabase() {
     log.info("Base de datos inicializada (${config.host}:${config.port}/${config.database})")
 }
 
-fun Application.configureRouting() {
+fun Application.configureRouting(
+    authService: AuthService,
+    menuService: MenuService,
+    pedidoService: PedidoService,
+) {
     routing {
         get("/") {
             call.respond(mapOf("app" to "ComedorApp API", "status" to "ok"))
@@ -114,6 +169,10 @@ fun Application.configureRouting() {
         get("/health") {
             call.respond(mapOf("status" to "healthy"))
         }
-        // Las rutas de negocio se agregan en fases siguientes (auth, menú, pedidos, etc.).
+
+        authRoutes(authService)
+        menuRoutes(menuService)
+        pedidoRoutes(pedidoService)
+        empleadoRoutes(pedidoService)
     }
 }
