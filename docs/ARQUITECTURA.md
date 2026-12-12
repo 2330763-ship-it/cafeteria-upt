@@ -1,22 +1,43 @@
-# Arquitectura - ComedorApp
+﻿# Arquitectura - ComedorApp
 
 ## Estado del proyecto
-- **Fase actual:** Fase 4 en curso (rama `fase-4/persistencia`). Fases 0-3 completas en `main`.
-- **Módulos Gradle:** `shared` (DTOs/enums), `server` (Ktor + MySQL), `composeApp` (UI/lógica KMP), `androidApp` (launcher Android que depende de `composeApp`).
-- **Plataformas de la app:** Android (objetivo principal) y Desktop JVM (pruebas rápidas). El target Android de `composeApp` es una librería; `androidApp` es el único módulo de aplicación Android.
-- **Versiones clave:** Kotlin `2.1.10`, AGP `8.13.2`, Gradle `8.14.3`, Compose Multiplatform `1.7.3`, Ktor `3.1.1`, Koin `4.0.2`.
-- **SDK Android:** `compileSdk = 36` (+ minor `36.1`), `targetSdk = 36`, `minSdk = 26`, `buildToolsVersion = 36.1.0`. Verificado ejecutando en emulador API 37.
-- **API:** la app consume los endpoints reales de `docs/API.md`; `BASE_URL` se inyecta por build (debug `http://10.0.2.2:8080`, release HTTPS de Railway).
-- **Sesión:** JWT en `Authorization: Bearer`. Almacenamiento **temporal** del token (SharedPreferences en Android, memoria en Desktop); la migración a DataStore cifrado es de la Fase 4.
-- **Catálogo real (Parte A):** menú "Colonial UPT" sembrado en BD (10 categorías, 69 productos, 2 promociones). Cada producto incluye `tiempoPreparacion` (`INMEDIATO`, `DE_5_A_15`, `DE_10_A_25`) en tabla, DTO compartido y endpoints; la app muestra etiqueta de color y calcula "Tiempo estimado de preparación" (máximo del pedido/carrito). Imágenes vacías; la app usa ícono por categoría como placeholder. Los productos empaquetados conservan la regla de flujo existente.
-## Estructura de la app (Fase 3)
+- **Fase actual:** Fase 4 (rama ase-4/persistencia) implementada en código local (Parte A + persistencia offline-first). Fases 0-3 completas en main.
+- **Módulos Gradle:** shared (DTOs/enums), server (Ktor + MySQL), composeApp (UI/lógica KMP), ndroidApp (launcher Android que depende de composeApp).
+- **Plataformas de la app:** Android (objetivo principal) y Desktop JVM (pruebas rápidas). El target Android de composeApp es una librería; ndroidApp es el único módulo de aplicación Android.
+- **Versiones clave:** Kotlin 2.1.10, AGP 8.13.2, Gradle 8.14.3, Compose Multiplatform 1.7.3, Ktor 3.1.1, Koin 4.0.2.
+- **SDK Android:** compileSdk = 36 (+ minor 36.1), 	argetSdk = 36, minSdk = 26, uildToolsVersion = 36.1.0.
+- **API:** la app consume los endpoints reales de docs/API.md; BASE_URL se inyecta por build (debug http://10.0.2.2:8080, release HTTPS de Railway).
+- **Sesión:** JWT en Authorization: Bearer. El token se guarda en DataStore (UserPreferences) y se migra automáticamente desde el SharedPreferences legacy (comedorapp_prefs/jwt_token). En Android se cifra en reposo con Android Keystore (AES/GCM); en Desktop se guarda sin cifrado de hardware (limitación aceptada para entorno de pruebas).
+- **Catálogo real (Parte A):** menú "Colonial UPT" sembrado en BD (10 categorías, 69 productos, 2 promociones; no se inventaron productos). Cada producto incluye 	iempoPreparacion (INMEDIATO, DE_5_A_15, DE_10_A_25) en tabla, DTO compartido y endpoints; la app muestra etiqueta de color y calcula "Tiempo estimado de preparación" (máximo del pedido/carrito). Imágenes vacías; la app usa ícono por categoría como placeholder. Los productos empaquetados conservan la regla de flujo existente.
+- **Persistencia local (Fase 4):** Room KMP (ComedorDatabase) + KSP + BundledSQLiteDriver, con entidades UsuarioEntity, CategoriaEntity, ProductoEntity, PromocionEntity, PedidoEntity, PedidoProductoEntity y DAOs UsuarioDao, ProductoDao, PedidoDao. ProductoEntity incluye 	iempoPreparacion. Soporte principal Android; Desktop compila con el mismo esquema Room/SQLite empaquetado.
+- **Offline-first:** la UI lee siempre de Room (Flow); el repositorio refresca desde API cuando hay conexión y actualiza Room. Menú/categorías/promos/historial quedan visibles sin internet con aviso discreto "sin conexión / datos guardados". Las acciones de escritura (crear/confirmar/cancelar pedido) requieren conexión y muestran mensaje claro si fallan por red.
+- **Pantalla Pedido (Fase 4):** línea de tiempo de estados, QR generado en la app (ZXing), cuenta regresiva de 5 min para confirmar y de límite de recogida cuando está LISTO, botón "Voy por él" solo cuando corresponde. Polling cada 5 s mientras la pantalla está abierta; se detiene al salir.
+- **Cierre de sesión:** limpia token y datos de usuario/pedidos de Room y DataStore (clearSession() conserva la preferencia de notificaciones del dispositivo).
+
+## Flujo offline-first (para defensa oral)
+- **Ruta de datos:** UI (Compose) -> ComedorViewModel -> ComedorRepository -> Room (fuente local) / ApiService (Ktor).
+- **Lectura:** la UI observa StateFlow/Flow expuestos por el ViewModel; el ViewModel observa DAOs de Room a través del repositorio. La pantalla nunca depende de una respuesta HTTP directa para renderizar datos.
+- **Refresco:** al entrar/recargar, el ViewModel pide 
+efrescarMenu()/refrescarPedidos()/refrescarUsuario(). El repositorio llama a la API, guarda el resultado en Room (REPLACE/transacción) y la UI se actualiza sola por Flow.
+- **Sin conexión:** si la API falla por red, el repositorio devuelve SyncResult.SinConexion y el ViewModel muestra un aviso discreto; los datos previos siguen en Room y la UI los muestra.
+- **Escrituras:** crear/confirmar/cancelar pedido son operaciones online (no se encolan). Si no hay conexión, ApiService lanza error de red y la UI muestra mensaje claro; si tienen éxito, se refresca Room.
+- **Sesión:** token en DataStore (cifrado en Android) + caché en memoria; al cerrar sesión se borra token y se limpian tablas locales de usuario/pedidos.
+## Estructura de la app
+- composeApp/src/commonMain/kotlin/comedorapp/ ahora incluye además:
+  - data/local/: Room (ComedorDatabase, entidades, DAOs, mappers, DatabaseFactory).
+  - data/preferences/: UserPreferences (DataStore) + TokenCipher/migración de token.
+  - ui/components/QrCode.kt: generación de QR en la app (ZXing).
+- La fuente de verdad de la UI es Room; ComedorRepository sincroniza con la API Ktor.
 - `composeApp/src/commonMain/kotlin/comedorapp/`
   - `App.kt`: entrada común; decide entre splash, login y app autenticada.
   - `di/AppModule.kt`: módulo Koin (`appModule`) e `initKoin(baseUrl)`.
   - `data/remote/`: `ApiService` (endpoints, Bearer, mapeo de errores HTTP a español) y `ApiException`.
   - `data/repository/ComedorRepository.kt`: único acceso a datos de la app.
+  - `data/local/`: Room KMP (`ComedorDatabase`, entidades, DAOs, mappers, `DatabaseFactory`).
+  - `data/preferences/`: `UserPreferences` (DataStore) + cifrado de token (`TokenCipher`) y migraci?n desde SharedPreferences.
   - `models/`: `UiState`, `CartItem`, formateadores (moneda, fechas, etiquetas).
   - `platform/`: `expect/actual` de `TokenStore` y cliente HTTP (OkHttp).
+  - `ui/components/QrCode.kt`: QR generado en la app (ZXing, expect/actual).
   - `ui/`: `ComedorViewModel`, tema cálido Material 3, componentes de estado y pantallas `auth`, `menu`, `producto`, `carrito`, `pedido`, `historial`, `cuenta`, `main`.
 - `composeApp/src/androidMain/` y `desktopMain/`: implementaciones `actual` de plataforma y launchers.
 - `androidApp/`: `ComedorApplication` (inicializa contexto + Koin), `MainActivity`, manifest, recursos y `BuildConfig.API_BASE_URL` por tipo de build.
@@ -67,8 +88,8 @@ Monorepo con 4 módulos Gradle:
 - **Decisión API 37:** se compila contra API 36.1 y se ejecuta en emulador API 37. Apuntar `targetSdk = 37` requeriría AGP 9.5 + Gradle 9.6 + Kotlin 2.2+, un salto demasiado grande para esta fase; se documenta y se mantiene AGP 8.13.2.
 - Requisito manual Firebase: colocar `composeApp/google-services.json` (no versionado). Backend usa FCM HTTP v1 con credencial desde `FCM_SERVICE_ACCOUNT_JSON` (variable de entorno), proyecto `cafeteriautp-64e96`.
 
-## Pendientes próximos
-- Fase 4: persistencia local (Room + DataStore cifrado), QR real, historial offline-first.
-- Fase 5: push FCM y confirmación "Voy por él".
-- Fase 6: sensores (cámara QR, GPS "Ya llegué") y modo empleado.
-- Fase 7: chat, reseñas y asistente IA.
+## Pendientes pr?ximos
+- Fase 5: push FCM real y confirmaci?n "Voy por ?l" desde notificaci?n (hoy la confirmaci?n existe en pantalla Pedido).
+- Fase 6: sensores (c?mara QR real para empleado, GPS "Ya llegu?") y modo empleado.
+- Fase 7: chat, rese?as y asistente IA.
+- Endurecer cifrado de token en Desktop (hoy solo Android usa Keystore; Desktop es entorno de pruebas).

@@ -4,8 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import comedorapp.data.preferences.UserPreferences
 import comedorapp.data.remote.ApiException
 import comedorapp.data.repository.ComedorRepository
+import comedorapp.data.repository.SyncResult
 import comedorapp.models.CartItem
 import comedorapp.models.UiState
 import comedorapp.models.esActivo
@@ -17,75 +19,73 @@ import comedorapp.shared.PromocionDto
 import comedorapp.shared.UsuarioDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 enum class SessionState { Checking, LoggedOut, LoggedIn }
 
 /**
- * Estado observable de la app. Se registra como singleton en Koin para sobrevivir
- * a la navegación entre pantallas (la persistencia definitiva llega en la Fase 4).
+ * Estado observable de la app.
+ *
+ * Offline-first: la UI lee siempre desde Room (Flow). Los refrescos consultan la API
+ * y actualizan Room. Las escrituras (crear/confirmar/cancelar) requieren conexión.
  */
 class ComedorViewModel(
     private val repository: ComedorRepository,
+    private val prefs: UserPreferences,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     // ===================== SESIÓN =====================
-
     var session by mutableStateOf(SessionState.Checking)
         private set
-
     var usuario by mutableStateOf<UsuarioDto?>(null)
         private set
-
     var authLoading by mutableStateOf(false)
         private set
-
     var authError by mutableStateOf<String?>(null)
         private set
 
     // ===================== MENÚ =====================
-
     var categorias by mutableStateOf<UiState<List<CategoriaDto>>>(UiState.Loading)
         private set
-
     var promociones by mutableStateOf<UiState<List<PromocionDto>>>(UiState.Loading)
         private set
-
     var productos by mutableStateOf<UiState<List<ProductoDto>>>(UiState.Loading)
         private set
-
     var categoriaSeleccionada by mutableStateOf<Int?>(null)
         private set
 
     // ===================== PEDIDOS =====================
-
     var pedidos by mutableStateOf<UiState<List<PedidoDto>>>(UiState.Loading)
         private set
-
     var pedidoActual by mutableStateOf<UiState<PedidoDto?>>(UiState.Loading)
         private set
-
     var pedidoAccionLoading by mutableStateOf(false)
         private set
-
     var pedidoError by mutableStateOf<String?>(null)
         private set
 
     // ===================== CARRITO =====================
-
     val carrito = mutableStateListOf<CartItem>()
-
     var creandoPedido by mutableStateOf(false)
         private set
-
     var carritoError by mutableStateOf<String?>(null)
         private set
-
     var pedidoRecienCreado by mutableStateOf(false)
         private set
+
+    // ===================== SINCRONIZACIÓN / OFFLINE =====================
+    var syncMensaje by mutableStateOf<String?>(null)
+        private set
+
+    private var productosJob: Job? = null
+    private var pedidosJob: Job? = null
+    private var pollingJob: Job? = null
+    private var datosObservados = false
 
     val carritoTotal: Double get() = carrito.sumOf { it.subtotal }
     val carritoCantidadTotal: Int get() = carrito.sumOf { it.cantidad }
@@ -94,33 +94,94 @@ class ComedorViewModel(
         scope.launch { bootstrap() }
     }
 
-    // ===================== SESIÓN =====================
-
     private suspend fun bootstrap() {
-        if (repository.tokenActual().isNullOrBlank()) {
+        val token = repository.tokenActual()
+        if (token.isNullOrBlank()) {
             session = SessionState.LoggedOut
             return
         }
-        try {
-            usuario = repository.me()
-            session = SessionState.LoggedIn
-            cargarMenuInterno()
-            cargarPedidosInterno()
-        } catch (e: ApiException) {
-            repository.cerrarSesion()
-            usuario = null
-            authError = if (e.esSesionExpirada) {
-                "Tu sesión expiró. Vuelve a iniciar sesión."
-            } else {
-                e.message
+        // Mostrar datos locales inmediatamente
+        observarDatosLocales()
+        // Validar/refrescar sesión en red
+        when (val r = repository.refrescarUsuario()) {
+            is SyncResult.Ok -> {
+                session = SessionState.LoggedIn
+                syncMensaje = null
+                refrescarTodo()
             }
-            session = SessionState.LoggedOut
-        } catch (e: Exception) {
-            usuario = null
-            authError = "No se pudo verificar la sesión. Inicia sesión de nuevo."
-            session = SessionState.LoggedOut
+            is SyncResult.SinConexion -> {
+                // Sin conexión pero hay token: permitir uso offline
+                session = SessionState.LoggedIn
+                syncMensaje = r.mensaje
+            }
+            is SyncResult.Error -> {
+                // Token inválido u otro error de auth
+                if (r.mensaje.contains("sesión", ignoreCase = true) || r.mensaje.contains("autentic", ignoreCase = true)) {
+                    cerrarSesionLocal()
+                    authError = "Tu sesión expiró. Vuelve a iniciar sesión."
+                } else {
+                    session = SessionState.LoggedIn
+                    syncMensaje = r.mensaje
+                }
+            }
         }
     }
+
+    private fun observarDatosLocales() {
+        if (datosObservados) return
+        datosObservados = true
+        scope.launch {
+            repository.observarUsuario().collectLatest { usuario = it }
+        }
+        scope.launch {
+            repository.observarCategorias().collectLatest { list ->
+                categorias = UiState.Success(list)
+            }
+        }
+        scope.launch {
+            repository.observarPromociones().collectLatest { list ->
+                promociones = UiState.Success(list)
+            }
+        }
+        observarProductos(categoriaSeleccionada)
+        observarPedidos()
+        scope.launch {
+            prefs.ultimaCategoria.collectLatest { saved ->
+                if (saved != categoriaSeleccionada) {
+                    categoriaSeleccionada = saved
+                    observarProductos(saved)
+                }
+            }
+        }
+    }
+
+    private fun observarProductos(categoriaId: Int?) {
+        productosJob?.cancel()
+        productosJob = scope.launch {
+            repository.observarProductos(categoriaId).collectLatest { list ->
+                productos = UiState.Success(list)
+            }
+        }
+    }
+
+    private fun observarPedidos() {
+        pedidosJob?.cancel()
+        pedidosJob = scope.launch {
+            repository.observarPedidos().collectLatest { lista ->
+                pedidos = UiState.Success(lista)
+                val activo = lista.firstOrNull { it.estado.esActivo() }
+                pedidoActual = UiState.Success(activo)
+            }
+        }
+    }
+
+    private suspend fun refrescarTodo() {
+        val menu = repository.refrescarMenu()
+        val ped = repository.refrescarPedidos()
+        syncMensaje = listOf(menu, ped).filterIsInstance<SyncResult.SinConexion>().firstOrNull()?.mensaje
+    }
+
+    // ===================== SESIÓN =====================
 
     fun login(correo: String, password: String) {
         if (authLoading) return
@@ -131,8 +192,8 @@ class ComedorViewModel(
                 val respuesta = repository.login(correo.trim(), password)
                 usuario = respuesta.usuario
                 session = SessionState.LoggedIn
-                cargarMenuInterno()
-                cargarPedidosInterno()
+                observarDatosLocales()
+                refrescarTodo()
             } catch (e: ApiException) {
                 authError = e.message
             } catch (e: Exception) {
@@ -152,8 +213,8 @@ class ComedorViewModel(
                 val respuesta = repository.registro(nombre.trim(), correo.trim(), password)
                 usuario = respuesta.usuario
                 session = SessionState.LoggedIn
-                cargarMenuInterno()
-                cargarPedidosInterno()
+                observarDatosLocales()
+                refrescarTodo()
             } catch (e: ApiException) {
                 authError = e.message
             } catch (e: Exception) {
@@ -165,6 +226,13 @@ class ComedorViewModel(
     }
 
     fun cerrarSesion() {
+        scope.launch {
+            cerrarSesionLocal()
+        }
+    }
+
+    private suspend fun cerrarSesionLocal() {
+        detenerPollingPedido()
         repository.cerrarSesion()
         usuario = null
         authError = null
@@ -173,6 +241,7 @@ class ComedorViewModel(
         pedidoError = null
         pedidoRecienCreado = false
         categoriaSeleccionada = null
+        syncMensaje = null
         categorias = UiState.Loading
         promociones = UiState.Loading
         productos = UiState.Loading
@@ -181,84 +250,39 @@ class ComedorViewModel(
         session = SessionState.LoggedOut
     }
 
-    fun limpiarErrorAuth() {
-        authError = null
-    }
+    fun limpiarErrorAuth() { authError = null }
 
     // ===================== MENÚ =====================
 
-    fun cargarMenu() {
-        scope.launch { cargarMenuInterno() }
-    }
+    fun cargarMenu() { scope.launch { refrescarTodo() } }
+    fun recargarCategorias() { scope.launch { val r = repository.refrescarMenu(); actualizarSync(r) } }
+    fun recargarPromociones() { scope.launch { val r = repository.refrescarMenu(); actualizarSync(r) } }
+    fun recargarProductos() { scope.launch { val r = repository.refrescarMenu(); actualizarSync(r) } }
 
-    private suspend fun cargarMenuInterno() {
-        categorias = UiState.Loading
-        promociones = UiState.Loading
-        productos = UiState.Loading
-        coroutineScope {
-            launch { cargarCategorias() }
-            launch { cargarPromociones() }
-            launch { cargarProductos(categoriaSeleccionada) }
-        }
-    }
-
-    fun recargarCategorias() = scope.launch { cargarCategorias() }
-
-    fun recargarPromociones() = scope.launch { cargarPromociones() }
-
-    fun recargarProductos() = scope.launch { cargarProductos(categoriaSeleccionada) }
-
-    private suspend fun cargarCategorias() {
-        categorias = UiState.Loading
-        categorias = try {
-            UiState.Success(repository.categorias())
-        } catch (e: ApiException) {
-            UiState.Failure(e.message)
-        }
-    }
-
-    private suspend fun cargarPromociones() {
-        promociones = UiState.Loading
-        promociones = try {
-            UiState.Success(repository.promociones())
-        } catch (e: ApiException) {
-            UiState.Failure(e.message)
-        }
-    }
-
-    private suspend fun cargarProductos(categoriaId: Int?) {
-        productos = UiState.Loading
-        productos = try {
-            UiState.Success(repository.productos(categoriaId))
-        } catch (e: ApiException) {
-            UiState.Failure(e.message)
+    private fun actualizarSync(result: SyncResult) {
+        syncMensaje = when (result) {
+            is SyncResult.Ok -> null
+            is SyncResult.SinConexion -> result.mensaje
+            is SyncResult.Error -> result.mensaje
         }
     }
 
     fun seleccionarCategoria(categoriaId: Int?) {
         categoriaSeleccionada = categoriaId
-        scope.launch { cargarProductos(categoriaId) }
+        observarProductos(categoriaId)
+        scope.launch { prefs.setUltimaCategoria(categoriaId) }
     }
 
     // ===================== PEDIDOS =====================
 
-    fun recargarPedidos() = scope.launch { cargarPedidosInterno() }
-
-    private suspend fun cargarPedidosInterno() {
-        pedidos = UiState.Loading
-        pedidoActual = UiState.Loading
-        try {
-            val lista = repository.pedidos()
-            pedidos = UiState.Success(lista)
-            pedidoActual = UiState.Success(lista.firstOrNull { it.estado.esActivo() })
-        } catch (e: ApiException) {
-            pedidos = UiState.Failure(e.message)
-            pedidoActual = UiState.Failure(e.message)
+    fun recargarPedidos() {
+        scope.launch {
+            val r = repository.refrescarPedidos()
+            actualizarSync(r)
         }
     }
 
     fun confirmarPedido(id: Int) = accionPedido { repository.confirmarPedido(id) }
-
     fun cancelarPedido(id: Int) = accionPedido { repository.cancelarPedido(id) }
 
     private fun accionPedido(accion: suspend () -> PedidoDto) {
@@ -267,27 +291,33 @@ class ComedorViewModel(
             pedidoAccionLoading = true
             pedidoError = null
             try {
-                val actualizado = accion()
-                pedidoActual = UiState.Success(actualizado)
-                val lista = (pedidos as? UiState.Success)?.data
-                if (lista != null) {
-                    pedidos = UiState.Success(lista.map { if (it.id == actualizado.id) actualizado else it })
-                }
+                accion()
+                // Room se actualiza en refrescarPedidos() dentro del repo
             } catch (e: ApiException) {
-                pedidoError = e.message
+                pedidoError = if (e.esErrorDeRed) "Necesitas conexión a internet para realizar esta acción." else e.message
             } finally {
                 pedidoAccionLoading = false
             }
         }
     }
 
-    fun limpiarErrorPedido() {
-        pedidoError = null
+    fun iniciarPollingPedido() {
+        if (pollingJob?.isActive == true) return
+        pollingJob = scope.launch {
+            while (true) {
+                delay(5_000)
+                repository.refrescarPedidos()
+            }
+        }
     }
 
-    fun consumirPedidoRecienCreado() {
-        pedidoRecienCreado = false
+    fun detenerPollingPedido() {
+        pollingJob?.cancel()
+        pollingJob = null
     }
+
+    fun limpiarErrorPedido() { pedidoError = null }
+    fun consumirPedidoRecienCreado() { pedidoRecienCreado = false }
 
     // ===================== CARRITO =====================
 
@@ -331,9 +361,7 @@ class ComedorViewModel(
         carrito.removeAll { it.producto.id == productoId }
     }
 
-    fun limpiarErrorCarrito() {
-        carritoError = null
-    }
+    fun limpiarErrorCarrito() { carritoError = null }
 
     fun crearPedido() {
         if (creandoPedido) return
@@ -350,9 +378,8 @@ class ComedorViewModel(
                 carrito.clear()
                 pedidoActual = UiState.Success(pedido)
                 pedidoRecienCreado = true
-                cargarPedidosInterno()
             } catch (e: ApiException) {
-                carritoError = e.message
+                carritoError = if (e.esErrorDeRed) "Necesitas conexión a internet para realizar tu pedido." else e.message
             } finally {
                 creandoPedido = false
             }

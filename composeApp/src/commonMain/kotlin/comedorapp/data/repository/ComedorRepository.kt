@@ -1,63 +1,143 @@
 package comedorapp.data.repository
 
+import comedorapp.data.local.dao.PedidoDao
+import comedorapp.data.local.dao.ProductoDao
+import comedorapp.data.local.dao.UsuarioDao
+import comedorapp.data.local.toDto
+import comedorapp.data.local.toEntity
+import comedorapp.data.local.toItemEntities
+import comedorapp.data.preferences.UserPreferences
+import comedorapp.data.remote.ApiException
 import comedorapp.data.remote.ApiService
 import comedorapp.platform.TokenStore
 import comedorapp.shared.AuthResponse
-import comedorapp.shared.CategoriaDto
 import comedorapp.shared.CrearPedidoRequest
 import comedorapp.shared.LoginRequest
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
-import comedorapp.shared.ProductoDto
-import comedorapp.shared.PromocionDto
 import comedorapp.shared.RegistroRequest
 import comedorapp.shared.UsuarioDto
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+
+sealed class SyncResult {
+    data object Ok : SyncResult()
+    data class SinConexion(val mensaje: String = "Sin conexión. Mostrando datos guardados.") : SyncResult()
+    data class Error(val mensaje: String) : SyncResult()
+}
 
 /**
- * Punto único de acceso a datos de la app.
+ * Repositorio offline-first.
  *
- * En la Fase 4 esta clase combinará la red con la base local (Room) y DataStore.
+ * La UI observa siempre Room (Flow). Los refrescos van a la API y actualizan Room.
+ * Las operaciones de escritura requieren conexión.
  */
 class ComedorRepository(
     private val api: ApiService,
     private val tokenStore: TokenStore,
+    private val usuarioDao: UsuarioDao,
+    private val productoDao: ProductoDao,
+    private val pedidoDao: PedidoDao,
+    private val prefs: UserPreferences,
 ) {
     fun tokenActual(): String? = tokenStore.getToken()
 
-    fun cerrarSesion() = tokenStore.clear()
+    fun observarUsuario(): Flow<UsuarioDto?> = usuarioDao.observarUsuario().map { it?.toDto() }
+
+    fun observarCategorias() = productoDao.observarCategorias().map { list -> list.map { it.toDto() } }
+
+    fun observarProductos(categoriaId: Int?) =
+        if (categoriaId == null) productoDao.observarProductos().map { list -> list.map { it.toDto() } }
+        else productoDao.observarProductosPorCategoria(categoriaId).map { list -> list.map { it.toDto() } }
+
+    fun observarPromociones() = productoDao.observarPromociones().map { list -> list.map { it.toDto() } }
+
+    fun observarPedidos(): Flow<List<PedidoDto>> =
+        combine(pedidoDao.observarPedidos(), pedidoDao.observarTodosLosItems()) { pedidos, items ->
+            val itemsPorPedido = items.groupBy { it.pedidoId }
+            pedidos.map { it.toDto(itemsPorPedido[it.id].orEmpty()) }
+        }
+
+    suspend fun refrescarUsuario(): SyncResult = try {
+        val usuario = api.me()
+        usuarioDao.guardar(usuario.toEntity())
+        prefs.setUsuarioLogueado(true)
+        SyncResult.Ok
+    } catch (e: ApiException) {
+        if (e.esErrorDeRed) SyncResult.SinConexion() else SyncResult.Error(e.message ?: "Error al actualizar usuario")
+    }
+
+    suspend fun refrescarMenu(): SyncResult = try {
+        val categorias = api.categorias()
+        val productos = api.productos(null)
+        val promociones = api.promociones()
+        productoDao.limpiarCategorias()
+        productoDao.guardarCategorias(categorias.map { it.toEntity() })
+        productoDao.limpiarProductos()
+        productoDao.guardarProductos(productos.map { it.toEntity() })
+        productoDao.limpiarPromociones()
+        productoDao.guardarPromociones(promociones.map { it.toEntity() })
+        SyncResult.Ok
+    } catch (e: ApiException) {
+        if (e.esErrorDeRed) SyncResult.SinConexion() else SyncResult.Error(e.message ?: "Error al actualizar menú")
+    }
+
+    suspend fun refrescarPedidos(): SyncResult = try {
+        val pedidos = api.pedidos()
+        val items = pedidos.flatMap { it.toItemEntities() }
+        pedidoDao.reemplazarPedidos(pedidos.map { it.toEntity() }, items)
+        SyncResult.Ok
+    } catch (e: ApiException) {
+        if (e.esErrorDeRed) SyncResult.SinConexion() else SyncResult.Error(e.message ?: "Error al actualizar pedidos")
+    }
 
     // ===================== AUTH =====================
 
     suspend fun login(correo: String, password: String): AuthResponse {
         val respuesta = api.login(LoginRequest(correo, password))
         tokenStore.saveToken(respuesta.token)
+        usuarioDao.limpiar()
+        usuarioDao.guardar(respuesta.usuario.toEntity())
+        prefs.setUsuarioLogueado(true)
         return respuesta
     }
 
     suspend fun registro(nombre: String, correo: String, password: String): AuthResponse {
         val respuesta = api.registro(RegistroRequest(nombre, correo, password))
         tokenStore.saveToken(respuesta.token)
+        usuarioDao.limpiar()
+        usuarioDao.guardar(respuesta.usuario.toEntity())
+        prefs.setUsuarioLogueado(true)
         return respuesta
     }
 
-    suspend fun me(): UsuarioDto = api.me()
+    suspend fun cerrarSesion() {
+        tokenStore.clear()
+        usuarioDao.limpiar()
+        pedidoDao.limpiarPedidos()
+        pedidoDao.limpiarItems()
+        prefs.clearSession()
+    }
 
-    // ===================== MENÚ =====================
+    // ===================== ESCRITURAS (requieren conexión) =====================
 
-    suspend fun categorias(): List<CategoriaDto> = api.categorias()
+    suspend fun crearPedido(items: List<PedidoItemRequest>, horaRecogida: String? = null): PedidoDto {
+        val pedido = api.crearPedido(CrearPedidoRequest(items = items, horaRecogida = horaRecogida))
+        // refrescar para mantener Room consistente
+        refrescarPedidos()
+        return pedido
+    }
 
-    suspend fun productos(categoriaId: Int?): List<ProductoDto> = api.productos(categoriaId)
+    suspend fun confirmarPedido(id: Int): PedidoDto {
+        val pedido = api.confirmarPedido(id)
+        refrescarPedidos()
+        return pedido
+    }
 
-    suspend fun promociones(): List<PromocionDto> = api.promociones()
-
-    // ===================== PEDIDOS =====================
-
-    suspend fun crearPedido(items: List<PedidoItemRequest>, horaRecogida: String? = null): PedidoDto =
-        api.crearPedido(CrearPedidoRequest(items = items, horaRecogida = horaRecogida))
-
-    suspend fun pedidos(): List<PedidoDto> = api.pedidos()
-
-    suspend fun confirmarPedido(id: Int): PedidoDto = api.confirmarPedido(id)
-
-    suspend fun cancelarPedido(id: Int): PedidoDto = api.cancelarPedido(id)
+    suspend fun cancelarPedido(id: Int): PedidoDto {
+        val pedido = api.cancelarPedido(id)
+        refrescarPedidos()
+        return pedido
+    }
 }

@@ -91,11 +91,21 @@ Notas:
 - El token JWT se guarda de forma **temporal** en `SharedPreferences` (Android) y memoria (Desktop). Se migrará a DataStore cifrado en la Fase 4.
 - Si usas un dispositivo físico en lugar del emulador, cambia la `API_BASE_URL` de debug por la IP de tu PC en la red local.
 
-## Pruebas básicas
+## Pruebas b?sicas
 ```bash
 ./gradlew :server:test :shared:jvmTest
 ```
-Las pruebas de esquema usan H2 en memoria (no requieren MySQL).
+Las pruebas de esquema/seed del servidor usan H2 en memoria (no requieren MySQL).
+
+Pruebas de persistencia local (Room KMP, DAOs/mapeo) en JVM desktop:
+```bash
+./gradlew :composeApp:desktopTest
+```
+
+Compilaci?n Android (debug):
+```bash
+./gradlew :androidApp:assembleDebug
+```
 
 ## Usuarios de prueba (seed)
 | Rol | Correo | Contraseña |

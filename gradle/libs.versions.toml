@@ -19,6 +19,7 @@ hikari = "6.2.1"
 mysql = "8.4.0"
 logback = "1.5.18"
 jbcrypt = "0.4"
+zxing = "3.5.3"
 junit = "4.13.2"
 navigation-compose = "2.8.0-alpha10"
 
@@ -85,6 +86,7 @@ hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
 mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
 logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 jbcrypt = { module = "org.mindrot:jbcrypt", version.ref = "jbcrypt" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 
 # Testing
 junit = { module = "junit:junit", version.ref = "junit" }
