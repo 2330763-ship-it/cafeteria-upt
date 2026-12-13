@@ -15,6 +15,8 @@ class UserPreferences(private val dataStore: DataStore<Preferences>) {
     val usuarioLogueado: Flow<Boolean> = dataStore.data.map { it[KEY_USUARIO_LOGUEADO] ?: false }
     val notificacionesActivas: Flow<Boolean> = dataStore.data.map { it[KEY_NOTIFICACIONES] ?: true }
     val ultimaCategoria: Flow<Int?> = dataStore.data.map { it[KEY_ULTIMA_CATEGORIA] }
+    val permisoNotificacionesSolicitado: Flow<Boolean> =
+        dataStore.data.map { it[KEY_PERMISO_NOTIFICACIONES_SOLICITADO] ?: false }
     val token: Flow<String?> = dataStore.data.map { prefs ->
         prefs[KEY_TOKEN]?.let { TokenCipher.decrypt(it) }
     }
@@ -43,6 +45,10 @@ class UserPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_NOTIFICACIONES] = value }
     }
 
+    suspend fun setPermisoNotificacionesSolicitado(value: Boolean) {
+        dataStore.edit { it[KEY_PERMISO_NOTIFICACIONES_SOLICITADO] = value }
+    }
+
     suspend fun setUltimaCategoria(categoriaId: Int?) {
         dataStore.edit {
             if (categoriaId == null) it.remove(KEY_ULTIMA_CATEGORIA) else it[KEY_ULTIMA_CATEGORIA] = categoriaId
@@ -62,6 +68,7 @@ class UserPreferences(private val dataStore: DataStore<Preferences>) {
         private val KEY_TOKEN = stringPreferencesKey("token")
         private val KEY_USUARIO_LOGUEADO = booleanPreferencesKey("usuario_logueado")
         private val KEY_NOTIFICACIONES = booleanPreferencesKey("notificaciones_activas")
+        private val KEY_PERMISO_NOTIFICACIONES_SOLICITADO = booleanPreferencesKey("permiso_notificaciones_solicitado")
         private val KEY_ULTIMA_CATEGORIA = intPreferencesKey("ultima_categoria")
     }
 }

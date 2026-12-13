@@ -61,6 +61,29 @@ Notas:
 - **`DB_RESET` NUNCA debe estar activo en producción.** Si vale `true` (o equivalente),
   el servidor borra y recrea todas las tablas al arrancar. En Railway debe omitirse o
   quedar en `false`.
+- **`FCM_SERVICE_ACCOUNT_JSON`** acepta dos formatos:
+  - **Railway/producción:** el **contenido JSON completo** de la cuenta de servicio
+    (una sola línea o con saltos de línea; se pega como valor de la variable).
+  - **Local:** la **ruta absoluta** al archivo JSON, por ejemplo
+    `C:\laragon\www\cafeteriaupt\server\secrets\test-1d821707-firebase-adminsdk-fbsvc-9774411239.json`.
+  - Si falta o es inválido, el servidor arranca y atiende pedidos normalmente: solo
+    registra un aviso y omite los envíos push. No es un requisito para el backend.
+  - No se necesita `FCM_PROJECT_ID`: el `project_id` se lee del propio JSON.
+
+### FCM: proyecto y archivos por entorno
+- Proyecto Firebase: `test-1d821707`.
+- **Backend:** cuenta de servicio en `server/secrets/` (ignorada por git) y variable
+  `FCM_SERVICE_ACCOUNT_JSON`.
+- **Android:** descargar `google-services.json` del proyecto Firebase y colocarlo en
+  `androidApp/google-services.json` (ignorado por git, nunca se commitea).
+- El plugin `com.google.gms.google-services` se aplica **solo si** existe
+  `androidApp/google-services.json`. Sin ese archivo el build de Android sigue
+  funcionando (sin push), y el build del backend con `-PserverOnly=true` no se ve
+  afectado porque no incluye `androidApp`.
+- Para probar: inicia sesión en la app, abre **Cuenta → Notificaciones → Enviar
+  notificación de prueba**. Si responde `503`, la credencial FCM no está configurada en
+  el servidor. El emulador debe ser una imagen **con Google Play** (no `google_apis`)
+  para que FCM funcione.
 
 ## 4. Zonas horarias
 El backend trabaja siempre en **UTC**, independientemente de la zona del servidor:
@@ -95,4 +118,6 @@ El backend trabaja siempre en **UTC**, independientemente de la zona del servido
 - Restringir CORS cuando el dominio final esté definido.
 - Rotar `JWT_SECRET` antes de publicar.
 - Hacer respaldos de MySQL y no ejecutar `DB_RESET` en producción.
+- Mantener `FCM_SERVICE_ACCOUNT_JSON` como secreto del servicio; nunca subir la cuenta
+  de servicio ni `google-services.json` al repositorio.
 - Verificar `GET /health` después de cada despliegue.

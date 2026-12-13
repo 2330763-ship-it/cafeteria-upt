@@ -1,4 +1,4 @@
-# API - ComedorApp (Fase 2)
+# API - ComedorApp (Fase 5)
 
 Base URL (local): `http://localhost:8080`  
 Base URL (producción): URL del servicio en Railway.
@@ -36,11 +36,45 @@ Respuesta `200`: igual que registro (`token` + `usuario`). Credenciales inválid
 Devuelve el usuario actual (incluye estado de reputación).
 
 ### POST /dispositivos (auth)
-Registra token FCM del dispositivo.
+Registra el token FCM del dispositivo.
 ```json
 { "tokenFcm": "<token-fcm>", "plataforma": "ANDROID" }
 ```
-Respuesta `201`: `{ "mensaje": "Dispositivo registrado" }`. Es idempotente por usuario+token.
+Respuesta `201`: `{ "mensaje": "Dispositivo registrado" }`.
+
+Notas:
+- Es idempotente por token: repetir la petición no crea duplicados.
+- Un token pertenece a un solo usuario. Si el mismo dispositivo inicia sesión con otra cuenta, el token se reasigna al usuario actual.
+- `plataforma` es opcional (`ANDROID` por defecto).
+
+### DELETE /dispositivos?token={tokenFcm} (auth)
+Elimina el token del usuario autenticado. Se usa al cerrar sesión o al desactivar las notificaciones.
+Respuesta `200`: `{ "mensaje": "Dispositivo eliminado" }`. Si el token no existe, también responde `200` (idempotente).
+
+### POST /dispositivos/prueba (auth)
+Envía una notificación de prueba a todos los dispositivos registrados del usuario.
+Respuesta `200`: `{ "mensaje": "Notificación de prueba enviada a N dispositivo(s)" }`.
+Si el servidor no tiene credenciales FCM configuradas responde `503` y el resto de la API sigue funcionando.
+
+### Notificaciones push automáticas
+El backend envía notificaciones FCM (HTTP v1) con un payload de datos:
+
+| Momento | Destinatario | `tipo` | Título |
+|---|---|---|---|
+| Pedido creado (`PENDIENTE_CONFIRMACION`) | Estudiante | `PEDIDO_CREADO` | ¿Vas por él? Confirma en 5 minutos |
+| Pedido confirmado | Empleados | `PEDIDO_CONFIRMADO` | Nuevo pedido #N |
+| Pedido `LISTO` | Estudiante | `PEDIDO_LISTO` | Tu pedido está listo |
+| Faltan ≤5 min para el límite de recogida | Estudiante | `RECORDATORIO_RECOGIDA` | Te quedan 5 min para recoger |
+| Pedido `NO_RECOGIDO` | Estudiante | `PEDIDO_NO_RECOGIDO` | Pedido no recogido (incluye efecto en reputación) |
+| Cancelación por no confirmar a tiempo | Estudiante | `PEDIDO_CANCELADO` | Pedido cancelado (incluye efecto en reputación) |
+
+Cada mensaje incluye `tipo`, `pedidoId` y `estado` en `data`. La app Android abre la pantalla del pedido al tocar la notificación.
+
+Detalles de implementación:
+- Se evita duplicar envíos con la tabla `notificaciones_enviadas` (`pedido_id` + `tipo`, índice único).
+- Los envíos se lanzan en segundo plano: un fallo de FCM nunca retrasa ni rompe la respuesta del pedido.
+- Si FCM responde `UNREGISTERED`/`INVALID_ARGUMENT`, el token se elimina de `dispositivos`.
+- Si `FCM_SERVICE_ACCOUNT_JSON` falta o es inválido, el servidor arranca y opera normalmente sin push (solo registra un aviso).
 
 ## Menú
 ### GET /categorias
@@ -171,7 +205,7 @@ Salidas alternas:
 - `LISTO` → `NO_RECOGIDO` (expira límite de recogida / job)
 
 ## Reputación (incumplimientos)
-Se registra incumplimiento cuando un pedido pasa a `NO_RECOGIDO`.
+Se registra incumplimiento cuando un pedido pasa a `NO_RECOGIDO` y cuando se cancela automáticamente por no confirmar dentro de la ventana (`CONFIRMACION_MINUTOS`). Una cancelación manual del usuario no genera incumplimiento.
 - 1.º incumplimiento (últimos 30 días): `ADVERTIDO`.
 - 2.º: `RESTRINGIDO` por 7 días (`restringidoHasta`).
 - 3.º: `SOLO_PRESENCIAL`.
@@ -181,8 +215,9 @@ Mientras está `RESTRINGIDO` (vigente) o `SOLO_PRESENCIAL`, no puede crear pedid
 
 ## Jobs periódicos (servidor)
 Se ejecutan cada 30 segundos:
-1. **Cancelar pendientes sin confirmar**: pedidos `PENDIENTE_CONFIRMACION` con más de `CONFIRMACION_MINUTOS` (default 5) pasan a `CANCELADO` y devuelven stock.
-2. **Marcar no recogidos**: pedidos `LISTO` cuyo `limiteRecogida` ya venció pasan a `NO_RECOGIDO` y generan incumplimiento/reputación.
+1. **Cancelar pendientes sin confirmar**: pedidos `PENDIENTE_CONFIRMACION` con más de `CONFIRMACION_MINUTOS` (default 5) pasan a `CANCELADO`, devuelven stock, registran incumplimiento y notifican al estudiante.
+2. **Recordatorio de recogida**: pedidos `LISTO` a los que les faltan ≤5 minutos para `limiteRecogida` reciben una notificación (una sola vez por pedido).
+3. **Marcar no recogidos**: pedidos `LISTO` cuyo `limiteRecogida` ya venció pasan a `NO_RECOGIDO`, generan incumplimiento/reputación y notifican al estudiante.
 
 ## Códigos de error comunes
 - `400` validación / datos inválidos

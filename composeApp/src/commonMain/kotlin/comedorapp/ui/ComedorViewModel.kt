@@ -11,6 +11,7 @@ import comedorapp.data.repository.SyncResult
 import comedorapp.models.CartItem
 import comedorapp.models.UiState
 import comedorapp.models.esActivo
+import comedorapp.push.PushManager
 import comedorapp.shared.CategoriaDto
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
@@ -23,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class SessionState { Checking, LoggedOut, LoggedIn }
@@ -36,6 +38,7 @@ enum class SessionState { Checking, LoggedOut, LoggedIn }
 class ComedorViewModel(
     private val repository: ComedorRepository,
     private val prefs: UserPreferences,
+    private val pushManager: PushManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -82,6 +85,18 @@ class ComedorViewModel(
     var syncMensaje by mutableStateOf<String?>(null)
         private set
 
+    // ===================== NOTIFICACIONES =====================
+    var notificacionesActivas by mutableStateOf(true)
+        private set
+    var notificacionesSoportadas by mutableStateOf(pushManager.soportado)
+        private set
+    var notificacionesMensaje by mutableStateOf<String?>(null)
+        private set
+    var explicacionNotificaciones by mutableStateOf(false)
+        private set
+    var enviandoNotificacionPrueba by mutableStateOf(false)
+        private set
+
     private var productosJob: Job? = null
     private var pedidosJob: Job? = null
     private var pollingJob: Job? = null
@@ -91,6 +106,20 @@ class ComedorViewModel(
     val carritoCantidadTotal: Int get() = carrito.sumOf { it.cantidad }
 
     init {
+        scope.launch {
+            prefs.notificacionesActivas.collectLatest { activa ->
+                notificacionesActivas = activa
+                pushManager.setNotificacionesActivas(activa)
+            }
+        }
+        // Si FCM renueva el token (onNewToken) y hay sesión activa, se re-registra.
+        scope.launch {
+            pushManager.token.collectLatest { token ->
+                if (!token.isNullOrBlank() && session == SessionState.LoggedIn && notificacionesActivas) {
+                    runCatching { repository.registrarDispositivo(token) }
+                }
+            }
+        }
         scope.launch { bootstrap() }
     }
 
@@ -107,6 +136,7 @@ class ComedorViewModel(
             is SyncResult.Ok -> {
                 session = SessionState.LoggedIn
                 syncMensaje = null
+                sincronizarPush()
                 refrescarTodo()
             }
             is SyncResult.SinConexion -> {
@@ -193,6 +223,7 @@ class ComedorViewModel(
                 usuario = respuesta.usuario
                 session = SessionState.LoggedIn
                 observarDatosLocales()
+                sincronizarPush()
                 refrescarTodo()
             } catch (e: ApiException) {
                 authError = e.message
@@ -214,6 +245,7 @@ class ComedorViewModel(
                 usuario = respuesta.usuario
                 session = SessionState.LoggedIn
                 observarDatosLocales()
+                sincronizarPush()
                 refrescarTodo()
             } catch (e: ApiException) {
                 authError = e.message
@@ -233,7 +265,9 @@ class ComedorViewModel(
 
     private suspend fun cerrarSesionLocal() {
         detenerPollingPedido()
-        repository.cerrarSesion()
+        val tokenFcm = runCatching { pushManager.obtenerToken() }.getOrNull()
+            ?: pushManager.token.value
+        repository.cerrarSesion(tokenFcm)
         usuario = null
         authError = null
         carrito.clear()
@@ -242,6 +276,8 @@ class ComedorViewModel(
         pedidoRecienCreado = false
         categoriaSeleccionada = null
         syncMensaje = null
+        notificacionesMensaje = null
+        explicacionNotificaciones = false
         categorias = UiState.Loading
         promociones = UiState.Loading
         productos = UiState.Loading
@@ -251,6 +287,102 @@ class ComedorViewModel(
     }
 
     fun limpiarErrorAuth() { authError = null }
+
+    // ===================== NOTIFICACIONES =====================
+
+    private suspend fun sincronizarPush() {
+        if (session != SessionState.LoggedIn) return
+        if (!notificacionesActivas) return
+        if (!pushManager.soportado) return
+        if (!pushManager.permisoConcedido()) {
+            // Primera vez: explicación breve antes de abrir el diálogo del sistema.
+            if (!prefs.permisoNotificacionesSolicitado.first()) {
+                explicacionNotificaciones = true
+            }
+            return
+        }
+        val token = runCatching { pushManager.obtenerToken() }.getOrNull()
+            ?.takeIf { it.isNotBlank() } ?: return
+        runCatching { repository.registrarDispositivo(token) }
+    }
+
+    fun toggleNotificaciones(activo: Boolean) {
+        if (notificacionesActivas == activo) return
+        scope.launch {
+            notificacionesMensaje = null
+            prefs.setNotificacionesActivas(activo)
+            notificacionesActivas = activo
+            if (!activo) {
+                val token = runCatching { pushManager.obtenerToken() }.getOrNull()
+                    ?: pushManager.token.value
+                if (!token.isNullOrBlank()) {
+                    runCatching { repository.eliminarDispositivo(token) }
+                }
+                notificacionesMensaje = "Notificaciones desactivadas en este dispositivo."
+                return@launch
+            }
+            if (pushManager.soportado && !pushManager.permisoConcedido()) {
+                if (prefs.permisoNotificacionesSolicitado.first()) {
+                    notificacionesMensaje =
+                        "El permiso de notificaciones está bloqueado. Actívalo desde los ajustes de Android."
+                } else {
+                    explicacionNotificaciones = true
+                }
+                return@launch
+            }
+            sincronizarPush()
+            notificacionesMensaje = "Notificaciones activadas."
+        }
+    }
+
+    /** El usuario aceptó la explicación breve: se lanza el diálogo del sistema. */
+    fun solicitarPermisoNotificaciones() {
+        explicacionNotificaciones = false
+        if (!pushManager.soportado) return
+        scope.launch { prefs.setPermisoNotificacionesSolicitado(true) }
+        pushManager.solicitarPermiso { concedido ->
+            scope.launch {
+                if (concedido) {
+                    notificacionesMensaje = "Notificaciones activadas."
+                    sincronizarPush()
+                } else {
+                    prefs.setNotificacionesActivas(false)
+                    notificacionesMensaje =
+                        "No se concedió el permiso. Puedes activarlo desde los ajustes de Android."
+                }
+            }
+        }
+    }
+
+    /** El usuario rechazó la explicación sin abrir el diálogo del sistema. */
+    fun descartarExplicacionNotificaciones() {
+        explicacionNotificaciones = false
+        notificacionesMensaje =
+            "Sin permiso de notificaciones no podremos avisarte cuando tu pedido esté listo."
+    }
+
+    fun enviarNotificacionPrueba() {
+        if (enviandoNotificacionPrueba) return
+        scope.launch {
+            enviandoNotificacionPrueba = true
+            notificacionesMensaje = null
+            try {
+                val token = runCatching { pushManager.obtenerToken() }.getOrNull()
+                if (!token.isNullOrBlank()) {
+                    runCatching { repository.registrarDispositivo(token) }
+                }
+                notificacionesMensaje = repository.enviarNotificacionPrueba()
+            } catch (e: ApiException) {
+                notificacionesMensaje = e.message
+            } catch (e: Exception) {
+                notificacionesMensaje = "No se pudo enviar la notificación de prueba."
+            } finally {
+                enviandoNotificacionPrueba = false
+            }
+        }
+    }
+
+    fun limpiarMensajeNotificaciones() { notificacionesMensaje = null }
 
     // ===================== MENÚ =====================
 

@@ -28,8 +28,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import comedorapp.push.PushRouter
 import comedorapp.shared.ProductoDto
 import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.carrito.CarritoScreen
@@ -66,6 +68,17 @@ fun MainScreen(vm: ComedorViewModel) {
         if (vm.pedidoRecienCreado) {
             tab = MainTab.PEDIDO
             vm.consumirPedidoRecienCreado()
+        }
+    }
+
+    // Al tocar una notificación push, abrimos el seguimiento del pedido y refrescamos.
+    val pedidoDesdePush by PushRouter.pedidoId.collectAsState()
+    LaunchedEffect(pedidoDesdePush) {
+        if (pedidoDesdePush != null) {
+            productoDetalle = null
+            tab = MainTab.PEDIDO
+            vm.recargarPedidos()
+            PushRouter.consumir()
         }
     }
 

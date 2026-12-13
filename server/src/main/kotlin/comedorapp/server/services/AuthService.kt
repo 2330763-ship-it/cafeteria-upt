@@ -11,6 +11,7 @@ import comedorapp.shared.*
 import io.ktor.http.*
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
 
 class AuthService(private val jwt: JwtConfig) {
 
@@ -69,6 +70,11 @@ class AuthService(private val jwt: JwtConfig) {
         val plataforma = req.plataforma.trim().ifBlank { "ANDROID" }.take(30)
 
         dbQuery {
+            // Un token FCM pertenece a un único usuario: si otro usuario había
+            // iniciado sesión en el mismo dispositivo, se reasigna al actual.
+            DispositivosTable.deleteWhere {
+                (DispositivosTable.tokenFcm eq token) and (DispositivosTable.usuarioId neq userId)
+            }
             // Evitar duplicados del mismo token para el mismo usuario.
             val existing = DispositivosTable.selectAll()
                 .where { (DispositivosTable.usuarioId eq userId) and (DispositivosTable.tokenFcm eq token) }
@@ -79,9 +85,26 @@ class AuthService(private val jwt: JwtConfig) {
                     it[tokenFcm] = token
                     it[DispositivosTable.plataforma] = plataforma
                 }
+            } else if (existing[DispositivosTable.plataforma] != plataforma) {
+                DispositivosTable.update({
+                    (DispositivosTable.usuarioId eq userId) and (DispositivosTable.tokenFcm eq token)
+                }) {
+                    it[DispositivosTable.plataforma] = plataforma
+                }
             }
         }
         return MensajeResponse("Dispositivo registrado")
+    }
+
+    suspend fun eliminarDispositivo(userId: Int, tokenFcm: String): MensajeResponse {
+        val token = tokenFcm.trim()
+        if (token.isBlank()) throw ApiException(HttpStatusCode.BadRequest, "token es requerido", "VALIDATION_ERROR")
+        dbQuery {
+            DispositivosTable.deleteWhere {
+                (DispositivosTable.usuarioId eq userId) and (DispositivosTable.tokenFcm eq token)
+            }
+        }
+        return MensajeResponse("Dispositivo eliminado")
     }
 
     private fun validateEmail(correo: String) {

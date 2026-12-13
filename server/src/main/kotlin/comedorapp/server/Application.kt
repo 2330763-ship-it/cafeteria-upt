@@ -6,6 +6,8 @@ import comedorapp.server.config.AppConfig
 import comedorapp.server.db.DatabaseFactory
 import comedorapp.server.db.SeedData
 import comedorapp.server.jobs.launchPedidosJobs
+import comedorapp.server.push.FcmService
+import comedorapp.server.push.NotificacionService
 import comedorapp.server.routes.authRoutes
 import comedorapp.server.routes.empleadoRoutes
 import comedorapp.server.routes.menuRoutes
@@ -28,6 +30,9 @@ import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import org.slf4j.event.Level
 
@@ -52,9 +57,19 @@ fun Application.module() {
     val reputacionService = ReputacionService()
     val authService = AuthService(jwtConfig)
     val menuService = MenuService()
-    val pedidoService = PedidoService(config, reputacionService)
 
-    configureRouting(authService, menuService, pedidoService)
+    // FCM es opcional: si no hay credenciales, el servidor sigue funcionando sin push.
+    val fcm = FcmService.fromEnv(log)
+    val pushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val notificaciones = NotificacionService(
+        fcm = fcm,
+        scope = pushScope,
+        confirmacionMinutos = config.confirmacionMinutos,
+        logger = log,
+    )
+    val pedidoService = PedidoService(config, reputacionService, notificaciones)
+
+    configureRouting(authService, menuService, pedidoService, notificaciones)
     launchPedidosJobs(pedidoService)
 }
 
@@ -161,6 +176,7 @@ fun Application.configureRouting(
     authService: AuthService,
     menuService: MenuService,
     pedidoService: PedidoService,
+    notificaciones: NotificacionService? = null,
 ) {
     routing {
         get("/") {
@@ -170,7 +186,7 @@ fun Application.configureRouting(
             call.respond(mapOf("status" to "healthy"))
         }
 
-        authRoutes(authService)
+        authRoutes(authService, notificaciones)
         menuRoutes(menuService)
         pedidoRoutes(pedidoService)
         empleadoRoutes(pedidoService)

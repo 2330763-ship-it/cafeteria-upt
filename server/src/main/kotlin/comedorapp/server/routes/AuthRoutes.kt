@@ -1,8 +1,11 @@
 package comedorapp.server.routes
 
+import comedorapp.server.auth.ApiException
 import comedorapp.server.auth.requireAuthUser
+import comedorapp.server.push.NotificacionService
 import comedorapp.server.services.AuthService
 import comedorapp.shared.LoginRequest
+import comedorapp.shared.MensajeResponse
 import comedorapp.shared.RegistrarDispositivoRequest
 import comedorapp.shared.RegistroRequest
 import io.ktor.http.*
@@ -11,7 +14,10 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 
-fun Route.authRoutes(authService: AuthService) {
+fun Route.authRoutes(
+    authService: AuthService,
+    notificaciones: NotificacionService? = null,
+) {
     route("/auth") {
         post("/registro") {
             val req = call.receive<RegistroRequest>()
@@ -35,6 +41,27 @@ fun Route.authRoutes(authService: AuthService) {
             val req = call.receive<RegistrarDispositivoRequest>()
             val res = authService.registrarDispositivo(user.id, req)
             call.respond(HttpStatusCode.Created, res)
+        }
+        delete("/dispositivos") {
+            val user = call.requireAuthUser()
+            val token = call.request.queryParameters["token"]
+                ?: throw ApiException(HttpStatusCode.BadRequest, "token es requerido", "VALIDATION_ERROR")
+            call.respond(authService.eliminarDispositivo(user.id, token))
+        }
+        post("/dispositivos/prueba") {
+            val user = call.requireAuthUser()
+            val servicio = notificaciones
+                ?: return@post call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    MensajeResponse("Las notificaciones push no están configuradas en el servidor"),
+                )
+            val enviadas = servicio.enviarPrueba(user.id)
+            call.respond(
+                MensajeResponse(
+                    if (enviadas == 0) "No hay dispositivos registrados para este usuario"
+                    else "Notificación de prueba enviada a $enviadas dispositivo(s)",
+                ),
+            )
         }
     }
 }

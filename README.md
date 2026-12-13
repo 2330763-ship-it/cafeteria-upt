@@ -9,7 +9,7 @@ Filas largas, menú desconocido y pago en efectivo generan incertidumbre. Sin pa
 - El estudiante consulta menú y precios, hace su pedido, elige hora de recogida y recibe un QR.
 - **Pago en efectivo al recoger** (no hay pasarela de pago).
 - El empleado valida el QR y entrega el pedido.
-- Notificaciones push, validación por GPS ("Ya llegué") y asistente de IA.
+- Notificaciones push (implementadas), validación por GPS ("Ya llegué") y asistente de IA (fases posteriores).
 
 ## Stack
 - **Frontend móvil:** Kotlin Multiplatform + Compose Multiplatform (Material 3). Prioridad Android.
@@ -43,7 +43,7 @@ Variables principales:
 - `PORT` (puerto del servidor, Railway lo inyecta)
 - `DB_RESET` (solo desarrollo). Si es `true`, borra y recrea todas las tablas en cada arranque y ejecuta seed. **Debe ser `false` o no definirse en producción/Railway.**
 - `JWT_SECRET` (secreto largo y aleatorio)
-- `FCM_SERVICE_ACCOUNT_JSON` (ruta/contenido JSON de cuenta de servicio Firebase)
+- `FCM_SERVICE_ACCOUNT_JSON` (ruta local o contenido JSON de cuenta de servicio Firebase; proyecto `test-1d821707`)
 - `LLM_API_KEY` (API key del proveedor LLM)
 
 Ver `.env.example` para la lista completa.
@@ -85,17 +85,19 @@ Ver `.env.example` para la lista completa.
    adb shell am start -n mx.edu.upt.comedorapp/.MainActivity
    ```
 6. Inicia sesión con un usuario de prueba (ver tabla de seed). Ej.: `alumno1@upt.edu.mx` / `Alumno123!` (nombre “Ana García”).
+7. Para probar push: en **Cuenta → Notificaciones** deja el interruptor activo, acepta el permiso de Android 13+ y pulsa **Enviar notificación de prueba**. El emulador debe ser una imagen **con Google Play** (no `google_apis`). Requiere `google-services.json` en `androidApp/` y `FCM_SERVICE_ACCOUNT_JSON` configurado en el backend.
 
 Notas:
 - El tráfico HTTP en claro solo se permite en **debug** (`androidApp/src/debug/res/xml/network_security_config.xml`); **release** exige HTTPS.
-- El token JWT se guarda de forma **temporal** en `SharedPreferences` (Android) y memoria (Desktop). Se migrará a DataStore cifrado en la Fase 4.
+- El token JWT se guarda en DataStore, cifrado en Android con Keystore (`TokenCipher`); en Desktop queda sin cifrado de hardware (entorno de pruebas).
 - Si usas un dispositivo físico en lugar del emulador, cambia la `API_BASE_URL` de debug por la IP de tu PC en la red local.
+- El plugin de Google Services se aplica solo si existe `androidApp/google-services.json`; sin ese archivo la app compila pero no recibe push.
 
 ## Pruebas b?sicas
 ```bash
 ./gradlew :server:test :shared:jvmTest
 ```
-Las pruebas de esquema/seed del servidor usan H2 en memoria (no requieren MySQL).
+Las pruebas de esquema/seed del servidor usan H2 en memoria (no requieren MySQL). Incluyen `NotificacionServiceTest` (eventos, deduplicación, token inválido y servidor sin credenciales) con un `FcmClient` simulado.
 
 Pruebas de persistencia local (Room KMP, DAOs/mapeo) en JVM desktop:
 ```bash
@@ -123,27 +125,28 @@ Compilaci?n Android (debug):
 Antes de avanzar fases, completa estos pasos manuales (no se commitean secretos):
 
 1. **Android Studio Panda 4 (recomendado)**: abre el proyecto desde la raíz (`comedorapp`). Sincroniza Gradle. Verifica que el JDK usado sea compatible (el wrapper/AS suelen manejarlo). Si el target Android aún no está habilitado en `composeApp`, primero confirma que `:shared` y `:server` compilan; la app Android se habilitará en fases siguientes según el plan del proyecto.
-2. **Firebase (proyecto existente `cafeteriautp`, id `cafeteriautp-64e96`) — `google-services.json`**:
-   - Consola Firebase → Proyecto `cafeteriautp-64e96` → Configuración del proyecto → Tus apps → agrega/usa app Android (paquete que se definirá al habilitar Android en `composeApp`, ej. `comedorapp` o el que definas) → descarga `google-services.json`.
-   - Colócalo en `composeApp/google-services.json` (ruta esperada por el plugin de Google Services cuando se habilite). **No lo subas al repo** (ya está en `.gitignore`).
+2. **Firebase (proyecto `test-1d821707`) — `google-services.json`**:
+   - Consola Firebase → Proyecto `test-1d821707` → Configuración del proyecto → Tus apps → app Android con paquete `mx.edu.upt.comedorapp` → descarga `google-services.json`.
+   - Colócalo en `androidApp/google-services.json`. **No lo subas al repo** (ya está en `.gitignore`). El plugin se aplica solo si el archivo existe.
 3. **Firebase Cloud Messaging — cuenta de servicio (backend)**:
    - Consola Firebase → Configuración del proyecto → Cuentas de servicio → “Generar nueva clave privada” (JSON).
-   - En Railway (servicio backend) define la variable de entorno `FCM_SERVICE_ACCOUNT_JSON` con el **contenido JSON completo** (o la estrategia que documentes en despliegue). También configura `FCM_PROJECT_ID=cafeteriautp-64e96` si se usa en el código.
-   - En local, **no** subas el archivo; puedes apuntar por variable a un archivo fuera del repo solo para pruebas manuales si lo implementas así, pero lo recomendado es la variable de entorno.
+   - En local usa la **ruta** al JSON en `FCM_SERVICE_ACCOUNT_JSON` (puedes guardarlo en `server/secrets/`, ignorado por git). En Railway pega el **contenido JSON completo**.
+   - No se necesita `FCM_PROJECT_ID`: el backend lee `project_id` del JSON. Si la credencial falta o es inválida, el servidor sigue funcionando sin push.
+   - Nunca subas el JSON de la cuenta de servicio ni `google-services.json` al repositorio.
 4. **GitHub + Railway**:
    - Crea el repositorio en GitHub y sube el código (sin `.env`, sin `google-services.json`, sin claves).
-   - En Railway: crea proyecto, agrega servicio **MySQL** (anota variables `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, `MYSQLPASSWORD`) y un servicio para el backend (Ktor). Configura variables: `PORT` (lo inyecta Railway), las de MySQL, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_REALM`, `FCM_SERVICE_ACCOUNT_JSON`, `FCM_PROJECT_ID=cafeteriautp-64e96`, y opcionales de IA según `docs/DESPLIEGUE.md`.
+   - En Railway: crea proyecto, agrega servicio **MySQL** (anota variables `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, `MYSQLPASSWORD`) y un servicio para el backend (Ktor). Configura variables: `PORT` (lo inyecta Railway), las de MySQL, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_REALM`, `FCM_SERVICE_ACCOUNT_JSON` (contenido JSON), y opcionales de IA según `docs/DESPLIEGUE.md`.
 
 ### Versiones (referencia actual del repo)
-El repo usa (ver `gradle/libs.versions.toml`): Kotlin `2.1.10`, AGP `8.13.2`, Gradle `8.14.3`, Compose Multiplatform `1.7.3`, Ktor `3.1.1`, Koin `4.0.2`, Room `2.7.1`, KSP `2.1.10-1.0.31`, etc. **Debes verificar compatibilidad** con Android Studio Panda 4 en tu máquina (File → Sync Project). Si Panda 4 requiere ajustes de AGP/Kotlin, anótalos en `docs/ARQUITECTURA.md` y actualiza el version catalog en la fase correspondiente.
+El repo usa (ver `gradle/libs.versions.toml`): Kotlin `2.1.10`, AGP `8.13.2`, Gradle `8.14.3`, Compose Multiplatform `1.7.3`, Ktor `3.1.1`, Koin `4.0.2`, Room `2.7.1`, KSP `2.1.10-1.0.31`, Firebase BoM `35.2.0`, Google Services `4.6.0`, etc. **Debes verificar compatibilidad** con Android Studio Panda 4 en tu máquina (File → Sync Project). Si Panda 4 requiere ajustes de AGP/Kotlin, anótalos en `docs/ARQUITECTURA.md` y actualiza el version catalog en la fase correspondiente.
 
 ## Estado por fases
 - [x] Fase 0: Checklist de entorno y documentación de pasos manuales (este apartado)
 - [x] Fase 1: Estructura monorepo, Gradle, shared, server base, esquema + seed
 - [x] Fase 2: Auth JWT, menú, pedidos, máquina de estados, reputación, jobs
 - [x] Fase 3: App móvil base (tema, navegación, login, menú, carrito)
-- [ ] Fase 4: Persistencia local (Room + DataStore), QR, historial
-- [ ] Fase 5: Push FCM, confirmación "Voy por él", límite de recogida
+- [x] Fase 4: Persistencia local (Room + DataStore), QR, historial
+- [x] Fase 5: Push FCM, confirmación "Voy por él", límite de recogida
 - [ ] Fase 6: Sensores (cámara QR, GPS "Ya llegué"), modo empleado
 - [ ] Fase 7: Chat, reseñas, asistente IA
 - [ ] Fase 8: Panel web empleado

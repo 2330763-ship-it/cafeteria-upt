@@ -4,6 +4,8 @@ import comedorapp.server.auth.ApiException
 import comedorapp.server.config.AppConfig
 import comedorapp.server.db.DatabaseFactory.dbQuery
 import comedorapp.server.db.tables.*
+import comedorapp.server.push.PedidoNotificaciones
+import comedorapp.server.push.SinNotificaciones
 import comedorapp.shared.*
 import io.ktor.http.*
 import kotlinx.datetime.*
@@ -15,6 +17,7 @@ import java.util.UUID
 class PedidoService(
     private val config: AppConfig,
     private val reputacionService: ReputacionService,
+    private val notificaciones: PedidoNotificaciones = SinNotificaciones,
 ) {
 
     suspend fun crearPedido(usuarioId: Int, req: CrearPedidoRequest): PedidoDto {
@@ -26,7 +29,7 @@ class PedidoService(
 
         val horaRecogida = req.horaRecogida?.let { parseDateTime(it) }
 
-        return dbQuery {
+        val pedido = dbQuery {
             val usuario = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }.singleOrNull()
                 ?: throw ApiException(HttpStatusCode.NotFound, "Usuario no encontrado", "USER_NOT_FOUND")
 
@@ -86,6 +89,8 @@ class PedidoService(
 
             obtenerPedidoRow(pedidoId, usuario[UsuariosTable.nombre])
         }
+        notificaciones.pedidoCreado(pedido)
+        return pedido
     }
 
     suspend fun listarMisPedidos(usuarioId: Int): List<PedidoDto> = dbQuery {
@@ -110,7 +115,8 @@ class PedidoService(
 
     suspend fun confirmarPedido(usuarioId: Int, pedidoId: Int): PedidoDto {
         val ahora = ahoraUtc()
-        return dbQuery {
+        var cancelado: PedidoDto? = null
+        val confirmado = dbQuery {
             val row = PedidosTable.selectAll().where { PedidosTable.id eq pedidoId }.singleOrNull()
                 ?: throw ApiException(HttpStatusCode.NotFound, "Pedido no encontrado", "ORDER_NOT_FOUND")
             if (row[PedidosTable.usuarioId] != usuarioId) {
@@ -122,11 +128,14 @@ class PedidoService(
             val creado = row[PedidosTable.creadoEn]
             val limiteConfirmacion = creado.toInstantUtc().plus(config.confirmacionMinutos, DateTimeUnit.MINUTE, TimeZone.UTC).toLocalDateTimeUtc()
             if (ahora > limiteConfirmacion) {
-                // Expiró la ventana de confirmación: se cancela.
+                // Expiró la ventana de confirmación: se cancela y afecta la reputación.
                 PedidosTable.update({ PedidosTable.id eq pedidoId }) {
                     it[estado] = EstadoPedido.CANCELADO
                 }
-                throw ApiException(HttpStatusCode.Conflict, "El tiempo de confirmación expiró (5 minutos). El pedido fue cancelado.", "CONFIRMATION_EXPIRED")
+                val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
+                    .singleOrNull()?.get(UsuariosTable.nombre)
+                cancelado = obtenerPedidoRow(pedidoId, nombre)
+                return@dbQuery null
             }
 
             PedidosTable.update({ PedidosTable.id eq pedidoId }) {
@@ -136,6 +145,21 @@ class PedidoService(
             val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }.singleOrNull()?.get(UsuariosTable.nombre)
             obtenerPedidoRow(pedidoId, nombre)
         }
+
+        val pedidoCancelado = cancelado
+        if (pedidoCancelado != null) {
+            val estado = reputacionService.registrarIncumplimiento(usuarioId, pedidoId, ahora)
+            notificaciones.canceladoSinConfirmar(pedidoCancelado, estado)
+            throw ApiException(
+                HttpStatusCode.Conflict,
+                "El tiempo de confirmación expiró (${config.confirmacionMinutos} minutos). El pedido fue cancelado.",
+                "CONFIRMATION_EXPIRED",
+            )
+        }
+
+        val pedido = confirmado ?: throw ApiException(HttpStatusCode.Conflict, "No se pudo confirmar el pedido", "INVALID_STATE")
+        notificaciones.pedidoConfirmado(pedido)
+        return pedido
     }
 
     suspend fun cancelarPedido(usuarioId: Int, pedidoId: Int): PedidoDto = dbQuery {
@@ -185,7 +209,7 @@ class PedidoService(
 
     suspend fun cambiarEstado(empleadoId: Int, pedidoId: Int, nuevoEstado: EstadoPedido): PedidoDto {
         val ahora = ahoraUtc()
-        return dbQuery {
+        val pedido = dbQuery {
             val row = PedidosTable.selectAll().where { PedidosTable.id eq pedidoId }.singleOrNull()
                 ?: throw ApiException(HttpStatusCode.NotFound, "Pedido no encontrado", "ORDER_NOT_FOUND")
             val actual = row[PedidosTable.estado]
@@ -217,6 +241,16 @@ class PedidoService(
                 .singleOrNull()?.get(UsuariosTable.nombre)
             obtenerPedidoRow(pedidoId, nombre)
         }
+
+        when (nuevoEstado) {
+            EstadoPedido.LISTO -> notificaciones.pedidoListo(pedido)
+            EstadoPedido.NO_RECOGIDO -> {
+                val estadoReputacion = reputacionService.registrarIncumplimiento(pedido.usuarioId, pedido.id, ahora)
+                notificaciones.pedidoNoRecogido(pedido, estadoReputacion)
+            }
+            else -> Unit
+        }
+        return pedido
     }
 
     suspend fun validarQr(codigoQr: String): PedidoDto {
@@ -251,18 +285,69 @@ class PedidoService(
     suspend fun cancelarPendientesExpirados(): Int {
         val ahora = ahoraUtc()
         val limite = ahora.toInstantUtc().minus(config.confirmacionMinutos, DateTimeUnit.MINUTE, TimeZone.UTC).toLocalDateTimeUtc()
-        return dbQuery {
-            val expirados = PedidosTable.selectAll()
+        val expirados = dbQuery {
+            PedidosTable.selectAll()
                 .where { (PedidosTable.estado eq EstadoPedido.PENDIENTE_CONFIRMACION) and (PedidosTable.creadoEn lessEq limite) }
-                .map { it[PedidosTable.id] }
-            expirados.forEach { pedidoId ->
-                devolverStock(pedidoId)
-                PedidosTable.update({ PedidosTable.id eq pedidoId }) {
-                    it[estado] = EstadoPedido.CANCELADO
+                .map { it[PedidosTable.id] to it[PedidosTable.usuarioId] }
+        }
+
+        var count = 0
+        for ((pedidoId, usuarioId) in expirados) {
+            val cancelado = dbQuery {
+                val row = PedidosTable.selectAll().where { PedidosTable.id eq pedidoId }.singleOrNull()
+                if (row != null && row[PedidosTable.estado] == EstadoPedido.PENDIENTE_CONFIRMACION) {
+                    devolverStock(pedidoId)
+                    PedidosTable.update({ PedidosTable.id eq pedidoId }) {
+                        it[estado] = EstadoPedido.CANCELADO
+                    }
+                    val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
+                        .singleOrNull()?.get(UsuariosTable.nombre)
+                    obtenerPedidoRow(pedidoId, nombre)
+                } else {
+                    null
+                }
+            } ?: continue
+
+            val estadoReputacion = reputacionService.registrarIncumplimiento(usuarioId, pedidoId, ahora)
+            notificaciones.canceladoSinConfirmar(cancelado, estadoReputacion)
+            count++
+        }
+        return count
+    }
+
+    /** Aviso al estudiante cuando faltan (como máximo) 5 minutos para el límite de recogida. */
+    suspend fun enviarRecordatoriosRecogida(): Int {
+        val ahora = ahoraUtc()
+        val minutosAviso = config.limiteRecogidaMinutos.coerceAtMost(5).coerceAtLeast(1)
+        val umbral = ahora.toInstantUtc()
+            .plus(minutosAviso, DateTimeUnit.MINUTE, TimeZone.UTC)
+            .toLocalDateTimeUtc()
+
+        val candidatos = dbQuery {
+            PedidosTable.selectAll()
+                .where {
+                    (PedidosTable.estado eq EstadoPedido.LISTO) and
+                        (PedidosTable.limiteRecogida.isNotNull()) and
+                        (PedidosTable.limiteRecogida greater ahora) and
+                        (PedidosTable.limiteRecogida lessEq umbral)
+                }
+                .map { it[PedidosTable.id] to it[PedidosTable.usuarioId] }
+        }
+
+        candidatos.forEach { (pedidoId, usuarioId) ->
+            val pedido = dbQuery {
+                val row = PedidosTable.selectAll().where { PedidosTable.id eq pedidoId }.singleOrNull()
+                if (row != null && row[PedidosTable.estado] == EstadoPedido.LISTO) {
+                    val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
+                        .singleOrNull()?.get(UsuariosTable.nombre)
+                    obtenerPedidoRow(pedidoId, nombre)
+                } else {
+                    null
                 }
             }
-            expirados.size
+            pedido?.let { notificaciones.recordatorioRecogida(it) }
         }
+        return candidatos.size
     }
 
     suspend fun marcarNoRecogidosExpirados(): Int {
@@ -278,17 +363,22 @@ class PedidoService(
         }
         var count = 0
         for ((pedidoId, usuarioId) in candidatos) {
-            val marcado = dbQuery {
+            val pedido = dbQuery {
                 val row = PedidosTable.selectAll().where { PedidosTable.id eq pedidoId }.singleOrNull()
                 if (row != null && row[PedidosTable.estado] == EstadoPedido.LISTO) {
                     PedidosTable.update({ PedidosTable.id eq pedidoId }) {
                         it[estado] = EstadoPedido.NO_RECOGIDO
                     }
-                    true
-                } else false
+                    val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
+                        .singleOrNull()?.get(UsuariosTable.nombre)
+                    obtenerPedidoRow(pedidoId, nombre)
+                } else {
+                    null
+                }
             }
-            if (marcado) {
-                reputacionService.registrarIncumplimiento(usuarioId, pedidoId, ahora)
+            if (pedido != null) {
+                val estadoReputacion = reputacionService.registrarIncumplimiento(usuarioId, pedidoId, ahora)
+                notificaciones.pedidoNoRecogido(pedido, estadoReputacion)
                 count++
             }
         }

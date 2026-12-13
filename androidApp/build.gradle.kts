@@ -8,6 +8,14 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+// El plugin de Google Services solo se aplica si existe google-services.json.
+// Así el build no falla en equipos/CI donde el archivo (git-ignored) no está presente,
+// y el build del servidor con -PserverOnly=true no incluye este módulo.
+val googleServicesJson = file("google-services.json")
+if (googleServicesJson.exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 /**
  * Prioridad: propiedad Gradle (-PbaseUrlDebug=... o gradle.properties) y luego
  * local.properties (no versionado). Así se puede apuntar debug a un servidor
@@ -85,4 +93,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.koin.core)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 }

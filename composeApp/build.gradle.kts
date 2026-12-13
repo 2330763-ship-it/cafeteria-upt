@@ -60,6 +60,8 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.zxing.core)
+            implementation(platform(libs.firebase.bom.get()))
+            implementation(libs.firebase.messaging)
         }
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)

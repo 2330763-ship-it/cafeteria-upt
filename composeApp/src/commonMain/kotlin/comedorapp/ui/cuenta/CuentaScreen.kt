@@ -15,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
@@ -22,7 +24,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,6 +130,8 @@ fun CuentaScreen(
             }
         }
 
+        NotificacionesCard(vm = vm)
+
         OutlinedButton(
             onClick = { vm.cerrarSesion() },
             modifier = Modifier.fillMaxWidth().height(50.dp),
@@ -136,12 +142,88 @@ fun CuentaScreen(
         }
 
         Text(
-            text = "ComedorApp · Fase 3 · app base",
+            text = "ComedorApp · Fase 5 · notificaciones push",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun NotificacionesCard(vm: ComedorViewModel) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Notificaciones", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Pedido listo, por recoger y cambios de estado.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = vm.notificacionesActivas,
+                    onCheckedChange = { vm.toggleNotificaciones(it) },
+                    enabled = vm.notificacionesSoportadas,
+                )
+            }
+
+            if (!vm.notificacionesSoportadas) {
+                Text(
+                    text = "Las notificaciones push solo están disponibles en la app Android.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            vm.notificacionesMensaje?.let { mensaje ->
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(mensaje, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { vm.limpiarMensajeNotificaciones() }) { Text("OK") }
+                    }
+                }
+            }
+
+            if (vm.notificacionesSoportadas) {
+                OutlinedButton(
+                    onClick = { vm.enviarNotificacionPrueba() },
+                    enabled = !vm.enviandoNotificacionPrueba,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (vm.enviandoNotificacionPrueba) "Enviando prueba…"
+                        else "Enviar notificación de prueba",
+                    )
+                }
+                Text(
+                    text = "Guarda tu sesión y mantén la app instalada desde Google Play " +
+                        "para recibir las notificaciones.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

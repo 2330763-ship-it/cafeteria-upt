@@ -108,6 +108,23 @@ object IncumplimientosTable : Table("incumplimientos") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/**
+ * Registro de notificaciones push ya enviadas por pedido y tipo.
+ * Evita duplicados en los jobs (recordatorio, expiraciones, etc.).
+ */
+object NotificacionesEnviadasTable : Table("notificaciones_enviadas") {
+    val id = integer("id").autoIncrement()
+    val pedidoId = reference("pedido_id", PedidosTable.id, onDelete = ReferenceOption.CASCADE).nullable()
+    val tipo = varchar("tipo", 50)
+    val enviadoEn = datetime("enviado_en").defaultExpression(CurrentDateTime)
+
+    override val primaryKey = PrimaryKey(id)
+
+    init {
+        uniqueIndex("ux_notificaciones_pedido_tipo", pedidoId, tipo)
+    }
+}
+
 /** Reseñas de productos. */
 object ResenasTable : Table("resenas") {
     val id = integer("id").autoIncrement()

@@ -5,6 +5,7 @@ import comedorapp.server.auth.JwtConfig
 import comedorapp.server.config.AppConfig
 import comedorapp.server.db.DatabaseFactory
 import comedorapp.server.db.SeedData
+import comedorapp.server.db.tables.DispositivosTable
 import comedorapp.server.db.tables.IncumplimientosTable
 import comedorapp.server.db.tables.PedidosTable
 import comedorapp.server.db.tables.UsuariosTable
@@ -34,6 +35,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -195,4 +197,64 @@ class ApiIntegrationTest {
             setBody(json.encodeToString(RegistrarDispositivoRequest.serializer(), RegistrarDispositivoRequest("token-fcm-123", "ANDROID")))
         }
         assertEquals(HttpStatusCode.Created, res.status)
-    }}
+    }
+
+    @Test
+    fun `registrar el mismo token lo reasigna al usuario actual`() = testApplication {
+        setupDb()
+        application { testModule() }
+        val alumno1 = login("alumno1@upt.edu.mx", "Alumno123!")
+        val alumno2 = login("alumno2@upt.edu.mx", "Alumno123!")
+        val token = "token-compartido"
+
+        suspend fun registrar(auth: AuthResponse) = client.post("/dispositivos") {
+            bearer(auth.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(RegistrarDispositivoRequest.serializer(), RegistrarDispositivoRequest(token, "ANDROID")))
+        }
+
+        assertEquals(HttpStatusCode.Created, registrar(alumno1).status)
+        assertEquals(HttpStatusCode.Created, registrar(alumno2).status)
+
+        val filas = transaction {
+            DispositivosTable.selectAll().where { DispositivosTable.tokenFcm eq token }.map {
+                it[DispositivosTable.usuarioId]
+            }
+        }
+        assertEquals(listOf(alumno2.usuario.id), filas)
+    }
+
+    @Test
+    fun `eliminar dispositivo borra el token del usuario`() = testApplication {
+        setupDb()
+        application { testModule() }
+        val alumno = login("alumno1@upt.edu.mx", "Alumno123!")
+        val token = "token-a-eliminar"
+
+        client.post("/dispositivos") {
+            bearer(alumno.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(RegistrarDispositivoRequest.serializer(), RegistrarDispositivoRequest(token, "ANDROID")))
+        }
+
+        val sinToken = client.delete("/dispositivos") { bearer(alumno.token) }
+        assertEquals(HttpStatusCode.BadRequest, sinToken.status)
+
+        val borrar = client.delete("/dispositivos?token=$token") { bearer(alumno.token) }
+        assertEquals(HttpStatusCode.OK, borrar.status, borrar.bodyText())
+
+        val restantes = transaction {
+            DispositivosTable.selectAll().where { DispositivosTable.tokenFcm eq token }.count()
+        }
+        assertEquals(0L, restantes)
+    }
+
+    @Test
+    fun `notificacion de prueba sin servicio responde 503`() = testApplication {
+        setupDb()
+        application { testModule() }
+        val alumno = login("alumno1@upt.edu.mx", "Alumno123!")
+        val res = client.post("/dispositivos/prueba") { bearer(alumno.token) }
+        assertEquals(HttpStatusCode.ServiceUnavailable, res.status)
+    }
+}

@@ -112,7 +112,12 @@ class ComedorRepository(
         return respuesta
     }
 
-    suspend fun cerrarSesion() {
+    suspend fun cerrarSesion(tokenFcm: String? = null) {
+        // Desregistrar el dispositivo antes de borrar el JWT (el endpoint requiere auth).
+        // Si no hay red o el servidor falla, el cierre de sesión local continúa.
+        if (!tokenFcm.isNullOrBlank()) {
+            runCatching { api.eliminarDispositivo(tokenFcm) }
+        }
         tokenStore.clear()
         usuarioDao.limpiar()
         pedidoDao.limpiarPedidos()
@@ -140,4 +145,16 @@ class ComedorRepository(
         refrescarPedidos()
         return pedido
     }
+
+    // ===================== DISPOSITIVOS / PUSH =====================
+
+    suspend fun registrarDispositivo(tokenFcm: String) {
+        api.registrarDispositivo(tokenFcm)
+    }
+
+    suspend fun eliminarDispositivo(tokenFcm: String) {
+        api.eliminarDispositivo(tokenFcm)
+    }
+
+    suspend fun enviarNotificacionPrueba(): String = api.enviarNotificacionPrueba().mensaje
 }

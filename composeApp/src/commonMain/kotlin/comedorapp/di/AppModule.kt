@@ -9,6 +9,7 @@ import comedorapp.data.remote.ApiService
 import comedorapp.data.repository.ComedorRepository
 import comedorapp.platform.TokenStore
 import comedorapp.platform.createPlatformHttpClient
+import comedorapp.push.createPushManager
 import comedorapp.ui.ComedorViewModel
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
@@ -29,6 +30,7 @@ fun appModule(baseUrl: String) = module {
     single<TokenStore> { DataStoreTokenStore(get()) }
     single { createPlatformHttpClient() }
     single { ApiService(baseUrl = baseUrl, tokenStore = get(), client = get()) }
+    single { createPushManager() }
     single {
         ComedorRepository(
             api = get(),
@@ -39,7 +41,7 @@ fun appModule(baseUrl: String) = module {
             prefs = get(),
         )
     }
-    single { ComedorViewModel(repository = get(), prefs = get()) }
+    single { ComedorViewModel(repository = get(), prefs = get(), pushManager = get()) }
 }
 
 /** Arranca Koin una sola vez desde el punto de entrada de cada plataforma. */

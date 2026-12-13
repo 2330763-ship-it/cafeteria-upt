@@ -22,6 +22,9 @@ data class DbConfig(
 
 object DatabaseFactory {
 
+    @Volatile
+    private var database: Database? = null
+
     /** Lee la configuración desde variables de entorno (Railway o local). */
     fun dbConfigFromEnv(): DbConfig {
         return DbConfig(
@@ -37,13 +40,17 @@ object DatabaseFactory {
     fun init(config: DbConfig): Database {
         val hikari = hikari(config)
         val db = Database.connect(hikari)
+        database = db
         createSchema()
         return db
     }
 
     /** Inicializa contra una base de datos ya provista (útil para pruebas con H2). */
     fun initWithDatabase(db: Database) {
-        createSchema()
+        // Se usa la base recibida explícitamente para no depender de la "última
+        // base conectada" que Exposed usa como predeterminada entre pruebas.
+        database = db
+        transaction(db) { crearEsquema() }
     }
 
     private fun hikari(config: DbConfig): HikariDataSource {
@@ -62,20 +69,23 @@ object DatabaseFactory {
 
     /** Crea todas las tablas si no existen. */
     fun createSchema() {
-        transaction {
-            SchemaUtils.create(
-                UsuariosTable,
-                DispositivosTable,
-                CategoriasTable,
-                ProductosTable,
-                PromocionesTable,
-                PedidosTable,
-                PedidoProductosTable,
-                IncumplimientosTable,
-                ResenasTable,
-                MensajesPedidoTable
-            )
-        }
+        transaction { crearEsquema() }
+    }
+
+    private fun crearEsquema() {
+        SchemaUtils.create(
+            UsuariosTable,
+            DispositivosTable,
+            CategoriasTable,
+            ProductosTable,
+            PromocionesTable,
+            PedidosTable,
+            PedidoProductosTable,
+            NotificacionesEnviadasTable,
+            IncumplimientosTable,
+            ResenasTable,
+            MensajesPedidoTable
+        )
     }
 
     /**
@@ -89,6 +99,7 @@ object DatabaseFactory {
                 MensajesPedidoTable,
                 ResenasTable,
                 IncumplimientosTable,
+                NotificacionesEnviadasTable,
                 PedidoProductosTable,
                 PedidosTable,
                 DispositivosTable,
@@ -105,6 +116,7 @@ object DatabaseFactory {
                 PromocionesTable,
                 PedidosTable,
                 PedidoProductosTable,
+                NotificacionesEnviadasTable,
                 IncumplimientosTable,
                 ResenasTable,
                 MensajesPedidoTable
@@ -114,5 +126,5 @@ object DatabaseFactory {
 
     /** Helper para ejecutar consultas DB en contexto IO. */
     suspend fun <T> dbQuery(block: suspend () -> T): T =
-        newSuspendedTransaction(Dispatchers.IO) { block() }
+        newSuspendedTransaction(Dispatchers.IO, database) { block() }
 }

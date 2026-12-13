@@ -6,14 +6,17 @@ import comedorapp.shared.AuthResponse
 import comedorapp.shared.CategoriaDto
 import comedorapp.shared.CrearPedidoRequest
 import comedorapp.shared.LoginRequest
+import comedorapp.shared.MensajeResponse
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.ProductoDto
 import comedorapp.shared.PromocionDto
+import comedorapp.shared.RegistrarDispositivoRequest
 import comedorapp.shared.RegistroRequest
 import comedorapp.shared.UsuarioDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -89,6 +92,26 @@ class ApiService(
 
     suspend fun cancelarPedido(id: Int): PedidoDto = execute(auth = true) {
         client.post(url("/pedidos/$id/cancelar")) { aplicarAuth(true) }
+    }
+
+    // ===================== DISPOSITIVOS / PUSH =====================
+
+    suspend fun registrarDispositivo(tokenFcm: String): MensajeResponse = execute(auth = true) {
+        client.post(url("/dispositivos")) {
+            aplicarAuth(true)
+            setBody(RegistrarDispositivoRequest(tokenFcm = tokenFcm))
+        }
+    }
+
+    suspend fun eliminarDispositivo(tokenFcm: String): MensajeResponse = execute(auth = true) {
+        client.delete(url("/dispositivos")) {
+            aplicarAuth(true)
+            parameter("token", tokenFcm)
+        }
+    }
+
+    suspend fun enviarNotificacionPrueba(): MensajeResponse = execute(auth = true) {
+        client.post(url("/dispositivos/prueba")) { aplicarAuth(true) }
     }
 
     // ===================== INTERNO =====================
