@@ -102,6 +102,16 @@ class MenuService {
     }
 
     suspend fun eliminarProducto(id: Int): MensajeResponse = dbQuery {
+        val enPedidos = PedidoProductosTable.selectAll()
+            .where { PedidoProductosTable.productoId eq id }
+            .count() > 0
+        if (enPedidos) {
+            throw ApiException(
+                HttpStatusCode.Conflict,
+                "Este producto ya aparece en pedidos. Márcalo como no disponible en lugar de eliminarlo.",
+                "PRODUCT_IN_USE",
+            )
+        }
         val deleted = ProductosTable.deleteWhere { ProductosTable.id eq id }
         if (deleted == 0) throw ApiException(HttpStatusCode.NotFound, "Producto no encontrado", "PRODUCT_NOT_FOUND")
         MensajeResponse("Producto eliminado")

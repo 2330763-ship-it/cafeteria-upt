@@ -479,6 +479,104 @@ dialog.modal::backdrop { background: rgba(20, 10, 5, 0.55); }
 .chat-form { display: flex; gap: 8px; align-items: flex-end; }
 .chat-form textarea { flex: 1; min-height: 52px; }
 
+/* ---------------- Menú ---------------- */
+
+.menu-vista, .promo-vista, .resumen-vista { display: grid; gap: 16px; }
+.campo--busqueda { flex: 1 1 280px; }
+.menu-dia__lista { display: grid; gap: 10px; }
+.menu-dia__item {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radio-sm);
+  background: var(--surface-2);
+}
+.menu-dia__item textarea { background: var(--surface); }
+.menu-lista { display: grid; gap: 18px; }
+.menu-grupo { display: grid; gap: 10px; }
+.menu-grupo__cabecera { display: flex; align-items: center; gap: 8px; }
+.menu-grupo__cabecera h2 { margin: 0; font-size: 1.15rem; }
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+.producto-card {
+  display: grid;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  padding: 14px;
+  box-shadow: var(--sombra);
+}
+.producto-card__cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.producto-card__cabecera h3 { margin: 0; font-size: 1.02rem; }
+.producto-card__desc { margin: 0; color: var(--texto-suave); font-size: 0.9rem; }
+.producto-card__meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.85rem; }
+.producto-card__rapido {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  border-radius: var(--radio-sm);
+  background: var(--bg);
+  border: 1px dashed var(--borde);
+}
+.producto-card__rapido label { display: grid; gap: 3px; font-size: 0.8rem; color: var(--texto-suave); }
+.producto-card__rapido input { padding: 6px 8px; }
+.producto-card__nota { font-size: 0.78rem; margin: 0; }
+
+.fila-check { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.fila-check input[type='checkbox'] { width: auto; }
+
+/* ---------------- Promociones ---------------- */
+
+.promo-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.promo-card { display: grid; gap: 8px; }
+.promo-card--inactiva { opacity: 0.72; }
+.promo-card__cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.promo-card__cabecera h2 { margin: 0; font-size: 1.05rem; }
+.promo-card__meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+
+/* ---------------- Resumen ---------------- */
+
+.resumen-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.kpi { display: grid; gap: 2px; border-left: 5px solid var(--borde); }
+.kpi--dinero { border-left-color: var(--primario); }
+.kpi--ok { border-left-color: var(--verde); }
+.kpi--alerta { border-left-color: var(--error); }
+.kpi--tiempo { border-left-color: var(--ambar); }
+.kpi__titulo { margin: 0; font-size: 0.86rem; color: var(--texto-suave); font-weight: 600; }
+.kpi__valor { margin: 2px 0; font-size: 1.7rem; font-weight: 800; }
+.kpi__nota { margin: 0; }
+
+.resumen-barras { display: grid; gap: 10px; margin-top: 12px; }
+.barra-estado { display: grid; gap: 4px; }
+.barra-estado__texto { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.barra-estado__pista {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.barra-estado__relleno { height: 100%; border-radius: 999px; min-width: 2px; }
+.barra-estado__relleno.estado-pendiente { background: var(--ambar); }
+.barra-estado__relleno.estado-preparacion { background: var(--primario); }
+.barra-estado__relleno.estado-listo { background: var(--verde); }
+.barra-estado__relleno.estado-entregado { background: var(--texto-suave); }
+.barra-estado__relleno.estado-no-recogido { background: var(--error); }
+.barra-estado__relleno.estado-cancelado { background: var(--borde); }
+
 /* ---------------- Responsivo ---------------- */
 
 @media (max-width: 1200px) {

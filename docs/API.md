@@ -1,4 +1,4 @@
-# API - ComedorApp (Fase 6)
+# API - ComedorApp (Fase 8)
 
 Base URL (local): `http://localhost:8080`  
 Base URL (producción): URL del servicio en Railway.
@@ -13,6 +13,7 @@ Base URL (producción): URL del servicio en Railway.
 ## Salud
 - `GET /` → `{ "app": "ComedorApp API", "status": "ok" }`
 - `GET /health` → `{ "status": "healthy" }`
+- `GET /panel` → panel web de la cafetería (HTML; ver Fase 8). La API JSON sigue en `/`.
 
 ## Auth
 ### POST /auth/registro
@@ -102,7 +103,7 @@ Detalle de producto.
 Actualiza producto completo (mismo body que POST).
 
 ### DELETE /productos/{id} (auth EMPLEADO)
-Elimina producto.
+Elimina producto. Si ya aparece en algún pedido responde `409 PRODUCT_IN_USE` con el mensaje "Este producto ya aparece en pedidos. Márcalo como no disponible en lugar de eliminarlo." (desde el panel se usa `PATCH /productos/{id}/disponibilidad`).
 
 ### PATCH /productos/{id}/disponibilidad (auth EMPLEADO)
 ```json
@@ -281,7 +282,39 @@ Ubicación pública de la cafetería usada por la app para mostrar la distancia 
 ## Empleado (auth EMPLEADO)
 
 ### GET /empleado/pedidos?estado=LISTO
-Lista pedidos (filtro opcional por estado: `PENDIENTE_CONFIRMACION`, `EN_PREPARACION`, `LISTO`, `ENTREGADO`, `NO_RECOGIDO`, `CANCELADO`).
+Lista pedidos del panel. Sin `estado` devuelve todos. Admite **varios estados** separados por coma o repitiendo el parámetro:
+- `?estado=PENDIENTE_CONFIRMACION,EN_PREPARACION`
+- `?estado=LISTO&estado=ENTREGADO`
+
+Estados válidos: `PENDIENTE_CONFIRMACION`, `EN_PREPARACION`, `LISTO`, `ENTREGADO`, `NO_RECOGIDO`, `CANCELADO`. Un estado inválido → `400`.
+
+### GET /empleado/pedidos/{id}
+Detalle del pedido para el panel: artículos, `nombreUsuario` y marca de `llegada`. Un estudiante recibe `403`; sin token, `401`.
+
+### GET /empleado/pedidos/resumen
+Números del día para el panel. "Hoy" se calcula en **America/Mexico_City** (la BD guarda UTC).
+```json
+{
+  "fecha": "2026-05-13",
+  "porEstado": {
+    "PENDIENTE_CONFIRMACION": 1,
+    "EN_PREPARACION": 2,
+    "LISTO": 1,
+    "ENTREGADO": 5,
+    "NO_RECOGIDO": 0,
+    "CANCELADO": 0
+  },
+  "totalEfectivo": 480.0,
+  "entregados": 5,
+  "noRecogidos": 0,
+  "promedioConfirmacionAEntregaMinutos": 7.4,
+  "actualizadoEn": "2026-05-13T18:30:00Z"
+}
+```
+- `porEstado`: pedidos **creados hoy** agrupados por estado actual.
+- `totalEfectivo` y `entregados`: pedidos con `entregadoEn` de hoy (pago en efectivo).
+- `noRecogidos`: pedidos creados hoy que quedaron en `NO_RECOGIDO`.
+- `promedioConfirmacionAEntregaMinutos`: promedio de `entregadoEn − confirmadoEn` de los entregados hoy (`null` si no hay datos).
 
 ### PATCH /empleado/pedidos/{id}/estado
 ```json

@@ -138,7 +138,10 @@ Compilaci?n Android (debug):
 3. **Pedidos:** crea un pedido desde la app móvil. Debe aparecer en *Pendiente de confirmar* en ≤5 s (polling). Confírmalo desde la app y usa **Marcar listo** en el panel; verifica la cuenta regresiva de recogida, la marca "Ya llegó" y las acciones válidas.
 4. **QR:** al estar *Listo*, pega el código `PED-…` que muestra la app del estudiante en **Validar código QR** y comprueba el mensaje de entregado. Repite con el mismo código: debe indicar que ya fue entregado. Si el navegador soporta `BarcodeDetector`, prueba **Cámara**.
 5. **Chat:** abre 💬 en una tarjeta, envía un mensaje y verifica que llega a la app del estudiante; responde desde la app y comprueba el polling cada 4 s y la insignia de no leídos. En un pedido entregado el chat queda de solo lectura.
-6. Recarga la página, cambia entre tema claro/oscuro y prueba en una ventana angosta (tablet/celular). Revisa que el foco del teclado se mantenga tras el refresco automático.
+6. **Menú:** busca un producto, cambia su disponibilidad y edita precio/stock con los campos rápidos. Abre **Editar** o **+ Nuevo producto**, valida los campos y guarda. Prueba "Menú del día": cambia la descripción de la torta/burrito del día y verifícala en la app móvil. Intenta borrar un producto con pedidos: el panel no lo permite y explica que se desactive.
+7. **Promociones:** crea una promoción con vigencia y precio, edítala, desactívala/actívala y bórrala. Comprueba que la app móvil refleja los cambios.
+8. **Resumen:** revisa las tarjetas (efectivo entregado, entregados, no recogidos, promedio confirmación→entrega) y el gráfico de barras; usa **Actualizar** tras entregar otro pedido.
+9. Recarga la página, cambia entre tema claro/oscuro y prueba en una ventana angosta (tablet/celular). Navega solo con teclado (Tab/Enter/Esc) y verifica que el foco del teclado se mantenga tras el refresco automático.
 
 ## Usuarios de prueba (seed)
 | Rol | Correo | Contraseña |
@@ -180,5 +183,5 @@ El repo usa (ver `gradle/libs.versions.toml`): Kotlin `2.1.10`, AGP `8.13.2`, Gr
 - [x] Fase 5: Push FCM, confirmación "Voy por él", límite de recogida
 - [x] Fase 6: Sensores (cámara QR, GPS "Ya llegué"), modo empleado
 - [x] Fase 7: Chat, reseñas, asistente IA
-- [ ] Fase 8: Panel web empleado
+- [x] Fase 8: Panel web empleado (pedidos, QR, chat, menú, promociones, resumen)
 - [ ] Fase 9: Despliegue Railway, APK, documentación final

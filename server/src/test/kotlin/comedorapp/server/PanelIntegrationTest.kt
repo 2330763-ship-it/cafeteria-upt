@@ -271,4 +271,170 @@ class PanelIntegrationTest {
         val comoAlumno = client.get("/empleado/pedidos/${pedido.id}") { bearer(alumno.token) }
         assertEquals(HttpStatusCode.Forbidden, comoAlumno.status, comoAlumno.bodyAsText())
     }
+
+    private fun productoRequest(
+        nombre: String = "Producto de prueba",
+        precio: Double = 25.0,
+        stock: Int = 10,
+    ) = ProductoRequest(
+        categoriaId = 1,
+        nombre = nombre,
+        descripcion = "Producto creado desde el panel",
+        precio = precio,
+        disponible = true,
+        empaquetado = false,
+        stock = stock,
+        tiempoPreparacion = TiempoPreparacion.INMEDIATO,
+    )
+
+    @Test
+    fun `solo empleados administran productos`() = testApplication {
+        setupDb()
+        application { testModule() }
+        val alumno = login("alumno1@upt.edu.mx", "Alumno123!")
+        val empleado = login("empleado@upt.edu.mx", "Empleado123!")
+
+        val comoAlumno = client.post("/productos") {
+            bearer(alumno.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProductoRequest.serializer(), productoRequest()))
+        }
+        assertEquals(HttpStatusCode.Forbidden, comoAlumno.status, comoAlumno.bodyAsText())
+
+        val valido = client.post("/productos") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProductoRequest.serializer(), productoRequest()))
+        }
+        assertEquals(HttpStatusCode.Created, valido.status, valido.bodyAsText())
+        val creado = json.decodeFromString(ProductoDto.serializer(), valido.bodyAsText())
+
+        val actualizado = client.put("/productos/${creado.id}") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    ProductoRequest.serializer(),
+                    productoRequest(nombre = "Producto actualizado", precio = 30.0),
+                ),
+            )
+        }
+        assertEquals(HttpStatusCode.OK, actualizado.status, actualizado.bodyAsText())
+        assertEquals("Producto actualizado", json.decodeFromString(ProductoDto.serializer(), actualizado.bodyAsText()).nombre)
+
+        val sinStock = client.patch("/productos/${creado.id}/stock") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody("""{"stock":4}""")
+        }
+        assertEquals(HttpStatusCode.OK, sinStock.status, sinStock.bodyAsText())
+
+        val noDisponible = client.patch("/productos/${creado.id}/disponibilidad") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody("""{"disponible":false}""")
+        }
+        assertEquals(HttpStatusCode.OK, noDisponible.status, noDisponible.bodyAsText())
+        assertFalse(json.decodeFromString(ProductoDto.serializer(), noDisponible.bodyAsText()).disponible)
+
+        val borrado = client.delete("/productos/${creado.id}") { bearer(empleado.token) }
+        assertEquals(HttpStatusCode.OK, borrado.status, borrado.bodyAsText())
+    }
+
+    @Test
+    fun `valida productos y no borra los que ya estan en pedidos`() = testApplication {
+        setupDb()
+        application { testModule() }
+        val alumno = login("alumno1@upt.edu.mx", "Alumno123!")
+        val empleado = login("empleado@upt.edu.mx", "Empleado123!")
+
+        val sinNombre = client.post("/productos") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProductoRequest.serializer(), productoRequest(nombre = "  ")))
+        }
+        assertEquals(HttpStatusCode.BadRequest, sinNombre.status, sinNombre.bodyAsText())
+
+        val precioNegativo = client.post("/productos") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProductoRequest.serializer(), productoRequest(precio = -1.0)))
+        }
+        assertEquals(HttpStatusCode.BadRequest, precioNegativo.status, precioNegativo.bodyAsText())
+
+        val stockNegativo = client.post("/productos") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(ProductoRequest.serializer(), productoRequest(stock = -2)))
+        }
+        assertEquals(HttpStatusCode.BadRequest, stockNegativo.status, stockNegativo.bodyAsText())
+
+        val stockInvalido = client.patch("/productos/1/stock") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody("""{"stock":-5}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, stockInvalido.status, stockInvalido.bodyAsText())
+
+        // Producto 1 aparece en el pedido creado: no debe poder eliminarse.
+        crearPedido(alumno.token, productoId = 1)
+        val enUso = client.delete("/productos/1") { bearer(empleado.token) }
+        assertEquals(HttpStatusCode.Conflict, enUso.status, enUso.bodyAsText())
+        assertEquals("PRODUCT_IN_USE", json.decodeFromString(ApiError.serializer(), enUso.bodyAsText()).codigo)
+    }
+
+    @Test
+    fun `promociones exigen empleado y validan sus datos`() = testApplication {
+        setupDb()
+        application { testModule() }
+        val alumno = login("alumno1@upt.edu.mx", "Alumno123!")
+        val empleado = login("empleado@upt.edu.mx", "Empleado123!")
+
+        val promo = PromocionRequest(
+            titulo = "Combo del panel",
+            descripcion = "Prueba",
+            precioCombo = 45.0,
+            vigenteHasta = "2026-12-31T23:59:59Z",
+            activa = true,
+        )
+        val comoAlumno = client.post("/promociones") {
+            bearer(alumno.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(PromocionRequest.serializer(), promo))
+        }
+        assertEquals(HttpStatusCode.Forbidden, comoAlumno.status, comoAlumno.bodyAsText())
+
+        val sinTitulo = client.post("/promociones") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(PromocionRequest.serializer(), promo.copy(titulo = " ")))
+        }
+        assertEquals(HttpStatusCode.BadRequest, sinTitulo.status, sinTitulo.bodyAsText())
+
+        val precioNegativo = client.post("/promociones") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(PromocionRequest.serializer(), promo.copy(precioCombo = -5.0)))
+        }
+        assertEquals(HttpStatusCode.BadRequest, precioNegativo.status, precioNegativo.bodyAsText())
+
+        val creada = client.post("/promociones") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(PromocionRequest.serializer(), promo))
+        }
+        assertEquals(HttpStatusCode.Created, creada.status, creada.bodyAsText())
+        val promoDto = json.decodeFromString(PromocionDto.serializer(), creada.bodyAsText())
+
+        val desactivada = client.put("/promociones/${promoDto.id}") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(PromocionRequest.serializer(), promo.copy(activa = false)))
+        }
+        assertEquals(HttpStatusCode.OK, desactivada.status, desactivada.bodyAsText())
+        assertFalse(json.decodeFromString(PromocionDto.serializer(), desactivada.bodyAsText()).activa)
+
+        val borrada = client.delete("/promociones/${promoDto.id}") { bearer(empleado.token) }
+        assertEquals(HttpStatusCode.OK, borrada.status, borrada.bodyAsText())
+    }
 }

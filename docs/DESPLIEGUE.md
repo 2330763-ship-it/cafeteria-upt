@@ -32,6 +32,14 @@ por lo que el build no requiere Android SDK. El build normal de Android Studio
 El puerto lo define Railway con la variable `PORT`; el código escucha en
 `0.0.0.0:$PORT` (por defecto `8080` si la variable no existe).
 
+### Panel web (`/panel`)
+- El panel se sirve desde el **mismo servicio** en `https://<servicio>.up.railway.app/panel` (sin servicio ni build adicionales).
+- Los archivos están en `server/src/main/resources/static/panel/` y se empaquetan en `server-all.jar`; `-PserverOnly=true` los incluye automáticamente.
+- La raíz `/` sigue respondiendo el JSON de la API; no cambies el healthcheck (`/health`).
+- Solo entra personal con rol `EMPLEADO`. Un estudiante ve "Esta área es solo para el personal de la cafetería" y el servidor igual devuelve `403` en `/empleado/*`.
+- El panel aplica CSP y cabeceras de seguridad (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`). Si en el futuro se sirve detrás de un CDN/proxy, conserva esas cabeceras.
+- La sesión usa `sessionStorage` (se pierde al cerrar la pestaña) y el JWT se envía en `Authorization`; no requiere variables nuevas.
+
 ## 3. Variables de entorno (solo nombres y para qué sirven)
 
 | Variable | Para qué sirve |
