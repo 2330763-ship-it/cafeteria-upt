@@ -3,14 +3,18 @@
 import comedorapp.server.auth.ApiException
 import comedorapp.server.db.DatabaseFactory.dbQuery
 import comedorapp.server.db.tables.CategoriasTable
+import comedorapp.server.db.tables.PedidoProductosTable
+import comedorapp.server.db.tables.PedidosTable
 import comedorapp.server.db.tables.ProductosTable
 import comedorapp.server.db.tables.PromocionesTable
 import comedorapp.server.db.tables.ResenasTable
+import comedorapp.server.db.tables.UsuariosTable
 import comedorapp.shared.*
 import io.ktor.http.*
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.math.BigDecimal
+import kotlin.math.roundToInt
 
 class MenuService {
 
@@ -149,6 +153,137 @@ class MenuService {
         val deleted = PromocionesTable.deleteWhere { PromocionesTable.id eq id }
         if (deleted == 0) throw ApiException(HttpStatusCode.NotFound, "Promoción no encontrada", "PROMO_NOT_FOUND")
         MensajeResponse("Promoción eliminada")
+    }
+
+    // ===================== RESEÑAS =====================
+
+    /** Reseñas de un producto con promedio/total calculados al vuelo. */
+    suspend fun listarResenas(productoId: Int, usuarioId: Int): ResenasProductoDto = dbQuery {
+        resumenResenasEnTx(productoId, usuarioId)
+    }
+
+    /**
+     * Crea o actualiza la reseña del usuario para el producto.
+     * Solo se permite si el usuario tiene un pedido ENTREGADO que incluya el producto.
+     */
+    suspend fun crearResena(usuarioId: Int, productoId: Int, req: CrearResenaRequest): ResenasProductoDto {
+        if (req.calificacion !in 1..5) {
+            throw ApiException(
+                HttpStatusCode.BadRequest,
+                "La calificación debe ser de 1 a 5 estrellas",
+                "INVALID_RATING",
+            )
+        }
+        val comentario = req.comentario.trim()
+        if (comentario.length > 300) {
+            throw ApiException(
+                HttpStatusCode.BadRequest,
+                "El comentario no puede superar los 300 caracteres",
+                "COMMENT_TOO_LONG",
+            )
+        }
+        return dbQuery {
+            asegurarProductoExiste(productoId)
+            if (!puedeResenarEnTx(usuarioId, productoId)) {
+                throw ApiException(
+                    HttpStatusCode.Forbidden,
+                    "Solo puedes calificar productos de pedidos entregados",
+                    "REVIEW_NOT_ALLOWED",
+                )
+            }
+
+            val existente = ResenasTable.selectAll()
+                .where {
+                    (ResenasTable.productoId eq productoId) and (ResenasTable.usuarioId eq usuarioId)
+                }
+                .singleOrNull()
+
+            val fecha = ahoraUtc()
+            if (existente == null) {
+                ResenasTable.insert {
+                    it[ResenasTable.productoId] = productoId
+                    it[ResenasTable.usuarioId] = usuarioId
+                    it[calificacion] = req.calificacion
+                    it[ResenasTable.comentario] = comentario
+                    it[ResenasTable.fecha] = fecha
+                }
+            } else {
+                ResenasTable.update({ ResenasTable.id eq existente[ResenasTable.id] }) {
+                    it[calificacion] = req.calificacion
+                    it[ResenasTable.comentario] = comentario
+                    it[ResenasTable.fecha] = fecha
+                }
+            }
+
+            resumenResenasEnTx(productoId, usuarioId)
+        }
+    }
+
+    /** Debe llamarse dentro de una transacción Exposed. */
+    private fun resumenResenasEnTx(productoId: Int, usuarioId: Int): ResenasProductoDto {
+        asegurarProductoExiste(productoId)
+
+        val avgCol = ResenasTable.calificacion.avg()
+        val totalCol = ResenasTable.id.count()
+        val agregado = ResenasTable
+            .select(avgCol, totalCol)
+            .where { ResenasTable.productoId eq productoId }
+            .single()
+        val promedio = agregado[avgCol]?.toDouble() ?: 0.0
+        val total = agregado[totalCol].toInt()
+
+        val filas = (ResenasTable innerJoin UsuariosTable)
+            .selectAll()
+            .where { ResenasTable.productoId eq productoId }
+            .orderBy(ResenasTable.fecha, SortOrder.DESC)
+            .toList()
+
+        return ResenasProductoDto(
+            productoId = productoId,
+            promedio = (promedio * 10).roundToInt() / 10.0,
+            total = total,
+            resenas = filas.map { it.toResenaDto(abreviado = true) },
+            puedeResenar = puedeResenarEnTx(usuarioId, productoId),
+            miResena = filas.firstOrNull { it[ResenasTable.usuarioId] == usuarioId }
+                ?.toResenaDto(abreviado = false),
+        )
+    }
+
+    /** True si el usuario recibió (ENTREGADO) algún pedido que incluya el producto. */
+    private fun puedeResenarEnTx(usuarioId: Int, productoId: Int): Boolean =
+        (PedidosTable innerJoin PedidoProductosTable)
+            .selectAll()
+            .where {
+                (PedidosTable.usuarioId eq usuarioId) and
+                    (PedidosTable.estado eq EstadoPedido.ENTREGADO) and
+                    (PedidoProductosTable.productoId eq productoId)
+            }
+            .count() > 0
+
+    private fun asegurarProductoExiste(productoId: Int) {
+        val existe = ProductosTable.selectAll().where { ProductosTable.id eq productoId }.count() > 0
+        if (!existe) throw ApiException(HttpStatusCode.NotFound, "Producto no encontrado", "PRODUCT_NOT_FOUND")
+    }
+
+    private fun ResultRow.toResenaDto(abreviado: Boolean): ResenaDto {
+        val nombre = this[UsuariosTable.nombre]
+        return ResenaDto(
+            id = this[ResenasTable.id],
+            productoId = this[ResenasTable.productoId],
+            usuarioId = this[ResenasTable.usuarioId],
+            nombreUsuario = if (abreviado) abreviarNombre(nombre) else nombre,
+            calificacion = this[ResenasTable.calificacion],
+            comentario = this[ResenasTable.comentario],
+            fecha = this[ResenasTable.fecha].toUtcIsoString(),
+        )
+    }
+
+    /** "Ana García" -> "Ana G."; conserva el nombre y abrevia los apellidos. */
+    private fun abreviarNombre(nombre: String): String {
+        val partes = nombre.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (partes.size <= 1) return partes.firstOrNull().orEmpty()
+        val iniciales = partes.drop(1).map { "${it.first().uppercaseChar()}." }
+        return (listOf(partes.first()) + iniciales).joinToString(" ")
     }
 
     private fun validarProducto(req: ProductoRequest) {

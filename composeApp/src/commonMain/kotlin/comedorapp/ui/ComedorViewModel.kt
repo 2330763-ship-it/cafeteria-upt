@@ -25,6 +25,7 @@ import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
 import comedorapp.shared.ProductoDto
 import comedorapp.shared.PromocionDto
+import comedorapp.shared.ResenasProductoDto
 import comedorapp.shared.Rol
 import comedorapp.shared.UsuarioDto
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +74,19 @@ class ComedorViewModel(
         private set
     var categoriaSeleccionada by mutableStateOf<Int?>(null)
         private set
+
+    // ===================== RESEÑAS =====================
+    var resenasProducto by mutableStateOf<ResenasProductoDto?>(null)
+        private set
+    var resenasCargando by mutableStateOf(false)
+        private set
+    var resenasError by mutableStateOf<String?>(null)
+        private set
+    var resenaEnviando by mutableStateOf(false)
+        private set
+    var resenaMensaje by mutableStateOf<String?>(null)
+        private set
+    private var resenasProductoActual: Int? = null
 
     // ===================== PEDIDOS =====================
     var pedidos by mutableStateOf<UiState<List<PedidoDto>>>(UiState.Loading)
@@ -379,6 +393,12 @@ class ComedorViewModel(
         pedidoError = null
         pedidoRecienCreado = false
         categoriaSeleccionada = null
+        resenasProducto = null
+        resenasProductoActual = null
+        resenasCargando = false
+        resenasError = null
+        resenaEnviando = false
+        resenaMensaje = null
         syncMensaje = null
         notificacionesMensaje = null
         explicacionNotificaciones = false
@@ -521,6 +541,73 @@ class ComedorViewModel(
         categoriaSeleccionada = categoriaId
         observarProductos(categoriaId)
         scope.launch { prefs.setUltimaCategoria(categoriaId) }
+    }
+
+    // ===================== RESEÑAS =====================
+
+    fun cargarResenas(productoId: Int) {
+        if (resenasProductoActual != productoId) {
+            resenasProductoActual = productoId
+            resenasProducto = null
+            resenasError = null
+            resenaMensaje = null
+        }
+        scope.launch {
+            resenasCargando = true
+            resenasError = null
+            try {
+                resenasProducto = repository.resenasProducto(productoId)
+            } catch (e: ApiException) {
+                resenasError = if (e.esErrorDeRed) {
+                    "Necesitas conexión a internet para ver las reseñas."
+                } else {
+                    e.message
+                }
+            } catch (e: Exception) {
+                resenasError = "No se pudieron cargar las reseñas."
+            } finally {
+                resenasCargando = false
+            }
+        }
+    }
+
+    fun enviarResena(productoId: Int, calificacion: Int, comentario: String) {
+        if (resenaEnviando) return
+        if (calificacion !in 1..5) {
+            resenasError = "Elige de 1 a 5 estrellas."
+            return
+        }
+        val limpio = comentario.trim()
+        if (limpio.length > 300) {
+            resenasError = "El comentario no puede superar los 300 caracteres."
+            return
+        }
+        scope.launch {
+            resenaEnviando = true
+            resenasError = null
+            resenaMensaje = null
+            try {
+                resenasProducto = repository.crearResena(productoId, calificacion, limpio)
+                resenaMensaje = "¡Gracias! Tu reseña quedó guardada."
+                // Refresca el promedio que muestra el menú y el detalle.
+                repository.refrescarMenu()
+            } catch (e: ApiException) {
+                resenasError = if (e.esErrorDeRed) {
+                    "Necesitas conexión a internet para enviar tu reseña."
+                } else {
+                    e.message
+                }
+            } catch (e: Exception) {
+                resenasError = "No se pudo guardar tu reseña."
+            } finally {
+                resenaEnviando = false
+            }
+        }
+    }
+
+    fun limpiarMensajeResena() {
+        resenasError = null
+        resenaMensaje = null
     }
 
     // ===================== PEDIDOS =====================

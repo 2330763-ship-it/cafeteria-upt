@@ -189,6 +189,20 @@ data class CrearResenaRequest(
     val comentario: String = ""
 )
 
+/** Resumen de reseñas de un producto, con contexto para el usuario autenticado. */
+@Serializable
+data class ResenasProductoDto(
+    val productoId: Int,
+    /** Promedio de calificaciones (0.0 si aún no hay reseñas). */
+    val promedio: Double = 0.0,
+    val total: Int = 0,
+    val resenas: List<ResenaDto> = emptyList(),
+    /** True si el usuario ya recibió (ENTREGADO) un pedido con este producto. */
+    val puedeResenar: Boolean = false,
+    /** Reseña previa del usuario en este producto (para editar). */
+    val miResena: ResenaDto? = null
+)
+
 // ===================== MENSAJES (CHAT) =====================
 
 @Serializable

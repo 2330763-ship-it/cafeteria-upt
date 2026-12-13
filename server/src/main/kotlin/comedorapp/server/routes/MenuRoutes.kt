@@ -34,6 +34,21 @@ fun Route.menuRoutes(menuService: MenuService) {
     }
 
     authenticate("auth-jwt") {
+        get("/productos/{id}/resenas") {
+            val user = call.requireAuthUser()
+            val id = call.parameters["id"]?.toIntOrNull()
+                ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "ID inválido"))
+            call.respond(menuService.listarResenas(id, user.id))
+        }
+
+        post("/productos/{id}/resenas") {
+            val user = call.requireAuthUser()
+            val id = call.parameters["id"]?.toIntOrNull()
+                ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "ID inválido"))
+            val req = call.receive<CrearResenaRequest>()
+            call.respond(HttpStatusCode.Created, menuService.crearResena(user.id, id, req))
+        }
+
         // CRUD de empleado
         post("/categorias") {
             val user = call.requireAuthUser(); user.requireRole(Rol.EMPLEADO)

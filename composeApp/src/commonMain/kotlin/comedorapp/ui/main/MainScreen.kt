@@ -178,7 +178,22 @@ fun MainScreen(vm: ComedorViewModel) {
                         onIrAlMenu = { tab = MainTab.MENU },
                     )
 
-                    MainTab.HISTORIAL -> HistorialScreen(vm = vm)
+                    MainTab.HISTORIAL -> HistorialScreen(
+                        vm = vm,
+                        onCalificarProducto = { item ->
+                            val completo = (vm.productos as? UiState.Success)
+                                ?.data
+                                ?.firstOrNull { it.id == item.productoId }
+                            productoDetalle = completo ?: ProductoDto(
+                                id = item.productoId,
+                                categoriaId = 0,
+                                nombre = item.nombreProducto,
+                                precio = item.precioUnitario,
+                                calificacionPromedio = null,
+                                tiempoPreparacion = item.tiempoPreparacion,
+                            )
+                        },
+                    )
 
                     MainTab.CUENTA -> CuentaScreen(vm = vm)
                 }

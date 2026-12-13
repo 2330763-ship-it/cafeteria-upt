@@ -20,19 +20,26 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,9 +49,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import comedorapp.models.aMoneda
+import comedorapp.models.fechaCorta
+import comedorapp.shared.ResenaDto
+import comedorapp.shared.ResenasProductoDto
 import comedorapp.shared.ProductoDto
 import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.components.TiempoPreparacionBadge
+import kotlin.math.roundToInt
 
 /**
  * Detalle de un producto con selector de cantidad y acción para agregarlo al carrito.
@@ -59,6 +70,8 @@ fun ProductoDetalleScreen(
     var cantidad by remember { mutableStateOf(1) }
     var agregado by remember { mutableStateOf(false) }
     val maximo = if (producto.stock > 0) producto.stock else Int.MAX_VALUE
+
+    LaunchedEffect(producto.id) { vm.cargarResenas(producto.id) }
 
     Scaffold(
         topBar = {
@@ -233,8 +246,254 @@ fun ProductoDetalleScreen(
                     )
                 }
             }
+
+            ResenasSection(producto = producto, vm = vm)
         }
     }
+}
+
+@Composable
+private fun ResenasSection(producto: ProductoDto, vm: ComedorViewModel) {
+    val resumen = vm.resenasProducto
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Reseñas",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+            )
+            if (resumen != null && resumen.total > 0) {
+                Text(
+                    text = if (resumen.total == 1) "1 reseña" else "${resumen.total} reseñas",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        when {
+            resumen == null && vm.resenasCargando -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Cargando reseñas…", style = MaterialTheme.typography.bodySmall)
+            }
+
+            resumen == null && vm.resenasError != null -> ErrorResena(vm.resenasError!!) {
+                vm.cargarResenas(producto.id)
+            }
+
+            resumen == null -> Unit
+
+            resumen.total == 0 -> EstadoVacioResenas()
+
+            else -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = textoPromedio(resumen.promedio),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Estrellas(resumen.promedio.roundToInt().coerceIn(0, 5), 20.dp)
+                }
+                resumen.resenas.forEach { resena ->
+                    ResenaItem(resena)
+                }
+            }
+        }
+
+        if (resumen != null && resumen.puedeResenar) {
+            FormularioResena(productoId = producto.id, resumen = resumen, vm = vm)
+        }
+    }
+}
+
+@Composable
+private fun EstadoVacioResenas() {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Outlined.StarBorder, contentDescription = null, modifier = Modifier.size(36.dp))
+            Text("Aún no hay reseñas", style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "Sé el primero en calificar este producto cuando lo hayas recibido.",
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ResenaItem(resena: ResenaDto) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = resena.nombreUsuario ?: "Estudiante",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Estrellas(resena.calificacion, 14.dp)
+        }
+        if (resena.comentario.isNotBlank()) {
+            Text(resena.comentario, style = MaterialTheme.typography.bodyMedium)
+        }
+        resena.fecha?.let {
+            Text(
+                text = it.fechaCorta(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FormularioResena(
+    productoId: Int,
+    resumen: ResenasProductoDto,
+    vm: ComedorViewModel,
+) {
+    var calificacion by remember(resumen.miResena?.id) {
+        mutableIntStateOf(resumen.miResena?.calificacion ?: 0)
+    }
+    var comentario by remember(resumen.miResena?.id) {
+        mutableStateOf(resumen.miResena?.comentario ?: "")
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = if (resumen.miResena == null) "Califica este producto" else "Edita tu reseña",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                (1..5).forEach { estrella ->
+                    IconButton(onClick = { calificacion = estrella }) {
+                        Icon(
+                            imageVector = if (estrella <= calificacion) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = "$estrella estrellas",
+                            tint = if (estrella <= calificacion) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = comentario,
+                onValueChange = {
+                    comentario = it.take(300)
+                    if (vm.resenasError != null) vm.limpiarMensajeResena()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Comentario (opcional)") },
+                supportingText = { Text("${comentario.length}/300") },
+                minLines = 2,
+                maxLines = 4,
+                enabled = !vm.resenaEnviando,
+            )
+            Button(
+                onClick = { vm.enviarResena(productoId, calificacion, comentario) },
+                enabled = calificacion in 1..5 && !vm.resenaEnviando,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (vm.resenaEnviando) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    when {
+                        vm.resenaEnviando -> "Guardando…"
+                        resumen.miResena == null -> "Publicar reseña"
+                        else -> "Actualizar reseña"
+                    },
+                )
+            }
+            vm.resenasError?.let { mensaje ->
+                Text(
+                    text = mensaje,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            vm.resenaMensaje?.let { mensaje ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = mensaje,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { vm.limpiarMensajeResena() }) { Text("OK") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorResena(mensaje: String, onReintentar: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(mensaje, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = onReintentar) { Text("Reintentar") }
+    }
+}
+
+@Composable
+private fun Estrellas(cantidad: Int, tamano: androidx.compose.ui.unit.Dp) {
+    Row {
+        (1..5).forEach { indice ->
+            Icon(
+                imageVector = if (indice <= cantidad) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                contentDescription = null,
+                tint = if (indice <= cantidad) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(tamano),
+            )
+        }
+    }
+}
+
+/** Promedio con un decimal sin depender de APIs de formato de la plataforma. */
+private fun textoPromedio(promedio: Double): String {
+    val decima = (promedio * 10).roundToInt()
+    return "${decima / 10}.${decima % 10}"
 }
 
 @Composable

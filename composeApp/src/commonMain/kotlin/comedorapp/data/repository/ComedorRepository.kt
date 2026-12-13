@@ -13,6 +13,7 @@ import comedorapp.platform.TokenStore
 import comedorapp.shared.AuthResponse
 import comedorapp.shared.ConfigCafeteriaDto
 import comedorapp.shared.CrearPedidoRequest
+import comedorapp.shared.CrearResenaRequest
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.LlegadaRequest
 import comedorapp.shared.LoginRequest
@@ -20,6 +21,7 @@ import comedorapp.shared.MensajePedidoDto
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
 import comedorapp.shared.RegistroRequest
+import comedorapp.shared.ResenasProductoDto
 import comedorapp.shared.UsuarioDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -56,6 +58,13 @@ class ComedorRepository(
         else productoDao.observarProductosPorCategoria(categoriaId).map { list -> list.map { it.toDto() } }
 
     fun observarPromociones() = productoDao.observarPromociones().map { list -> list.map { it.toDto() } }
+
+    // ===================== RESEÑAS (requieren conexión) =====================
+
+    suspend fun resenasProducto(productoId: Int): ResenasProductoDto = api.resenasProducto(productoId)
+
+    suspend fun crearResena(productoId: Int, calificacion: Int, comentario: String): ResenasProductoDto =
+        api.crearResena(productoId, CrearResenaRequest(calificacion, comentario))
 
     fun observarPedidos(): Flow<List<PedidoDto>> =
         combine(pedidoDao.observarPedidos(), pedidoDao.observarTodosLosItems()) { pedidos, items ->

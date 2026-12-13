@@ -128,6 +128,39 @@ Actualiza promoción.
 ### DELETE /promociones/{id} (auth EMPLEADO)
 Elimina promoción.
 
+## Reseñas de productos (auth)
+
+### GET /productos/{id}/resenas
+Resumen de reseñas del producto. Promedio y total se calculan con consultas agregadas (sin columnas nuevas).
+```json
+{
+  "productoId": 1,
+  "promedio": 4.5,
+  "total": 2,
+  "resenas": [
+    { "id": 7, "productoId": 1, "usuarioId": 3, "nombreUsuario": "Ana G.", "calificacion": 5, "comentario": "Muy rico", "fecha": "2026-05-13T14:30:00Z" }
+  ],
+  "puedeResenar": true,
+  "miResena": { "id": 9, "productoId": 1, "usuarioId": 2, "nombreUsuario": "Luis Hernández", "calificacion": 4, "comentario": "Bueno", "fecha": "..." }
+}
+```
+Reglas:
+- Requiere token (`401` si falta).
+- `resenas` va de la más reciente a la más antigua; el autor se abrevia ("Ana García" → "Ana G.").
+- `puedeResenar` es `true` si el usuario tiene un pedido `ENTREGADO` que incluye ese producto.
+- `miResena` es la reseña previa del usuario (para editarla) o `null`. Si no hay reseñas, `promedio = 0.0`, `total = 0` y `resenas = []`.
+- Producto inexistente → `404 PRODUCT_NOT_FOUND`.
+
+### POST /productos/{id}/resenas
+```json
+{ "calificacion": 5, "comentario": "Muy rico, bien servido" }
+```
+Reglas:
+- Solo si el usuario tiene un pedido **`ENTREGADO`** con ese producto; si no, `403 REVIEW_NOT_ALLOWED`.
+- Una reseña por usuario y producto: al reenviar, **se actualiza** (no se duplica).
+- `calificacion` de 1 a 5 (`400 INVALID_RATING`); `comentario` opcional de hasta 300 caracteres (`400 COMMENT_TOO_LONG`).
+- Respuesta `201` con el mismo `ResenasProductoDto` recalculado.
+
 ## Pedidos (estudiante, auth)
 
 ### POST /pedidos

@@ -8,6 +8,7 @@ import comedorapp.shared.CategoriaDto
 import comedorapp.shared.ConfigCafeteriaDto
 import comedorapp.shared.CrearMensajeRequest
 import comedorapp.shared.CrearPedidoRequest
+import comedorapp.shared.CrearResenaRequest
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.LlegadaRequest
 import comedorapp.shared.LoginRequest
@@ -18,6 +19,7 @@ import comedorapp.shared.ProductoDto
 import comedorapp.shared.PromocionDto
 import comedorapp.shared.RegistrarDispositivoRequest
 import comedorapp.shared.RegistroRequest
+import comedorapp.shared.ResenasProductoDto
 import comedorapp.shared.UsuarioDto
 import comedorapp.shared.ValidarQrRequest
 import io.ktor.client.HttpClient
@@ -79,6 +81,19 @@ class ApiService(
 
     suspend fun promociones(): List<PromocionDto> = execute(auth = false) {
         client.get(url("/promociones"))
+    }
+
+    // ===================== RESEÑAS =====================
+
+    suspend fun resenasProducto(productoId: Int): ResenasProductoDto = execute(auth = true) {
+        client.get(url("/productos/$productoId/resenas")) { aplicarAuth(true) }
+    }
+
+    suspend fun crearResena(productoId: Int, req: CrearResenaRequest): ResenasProductoDto = execute(auth = true) {
+        client.post(url("/productos/$productoId/resenas")) {
+            aplicarAuth(true)
+            setBody(req)
+        }
     }
 
     // ===================== PEDIDOS =====================

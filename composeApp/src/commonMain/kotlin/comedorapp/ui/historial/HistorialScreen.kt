@@ -9,14 +9,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,7 +31,9 @@ import androidx.compose.ui.unit.dp
 import comedorapp.models.UiState
 import comedorapp.models.aMoneda
 import comedorapp.models.fechaCorta
+import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
+import comedorapp.shared.PedidoProductoDto
 import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.components.EmptyState
 import comedorapp.ui.components.ErrorState
@@ -37,6 +45,7 @@ import comedorapp.ui.components.LoadingState
 fun HistorialScreen(
     vm: ComedorViewModel,
     modifier: Modifier = Modifier,
+    onCalificarProducto: (PedidoProductoDto) -> Unit = {},
 ) {
     when (val estado = vm.pedidos) {
         is UiState.Loading -> LoadingState(modifier = modifier, mensaje = "Cargando tu historial…")
@@ -73,7 +82,7 @@ fun HistorialScreen(
                         }
                     }
                     items(estado.data, key = { it.id }) { pedido ->
-                        PedidoHistorialCard(pedido)
+                        PedidoHistorialCard(pedido, onCalificarProducto)
                     }
                 }
             }
@@ -81,7 +90,10 @@ fun HistorialScreen(
 }
 
 @Composable
-private fun PedidoHistorialCard(pedido: PedidoDto) {
+private fun PedidoHistorialCard(
+    pedido: PedidoDto,
+    onCalificarProducto: (PedidoProductoDto) -> Unit,
+) {
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -115,6 +127,41 @@ private fun PedidoHistorialCard(pedido: PedidoDto) {
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
                 )
+            }
+
+            if (pedido.estado == EstadoPedido.ENTREGADO && pedido.items.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(6.dp))
+                Text("Calificar productos", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Cuéntanos qué tal estuvo tu pedido.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                pedido.items.forEach { item ->
+                    TextButton(
+                        onClick = { onCalificarProducto(item) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = item.nombreProducto,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "Calificar",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
             }
         }
     }
