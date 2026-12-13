@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,28 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
 }
+
+/**
+ * Prioridad: propiedad Gradle (-PbaseUrlDebug=... o gradle.properties) y luego
+ * local.properties (no versionado). Así se puede apuntar debug a un servidor
+ * remoto sin tocar el código.
+ */
+fun localProperty(name: String): String? {
+    val file = rootProject.file("local.properties")
+    if (!file.exists()) return null
+    return runCatching {
+        Properties().apply { file.inputStream().use { load(it) } }.getProperty(name)
+    }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+fun baseUrlProperty(name: String, default: String): String {
+    val fromGradle = providers.gradleProperty(name).orNull?.trim()
+    if (!fromGradle.isNullOrEmpty()) return fromGradle
+    return localProperty(name) ?: default
+}
+
+val apiBaseUrlDebug = baseUrlProperty("baseUrlDebug", "http://10.0.2.2:8080")
+val apiBaseUrlRelease = baseUrlProperty("baseUrlRelease", "https://comedorapp.up.railway.app")
 
 android {
     namespace = "mx.edu.upt.comedorapp"
@@ -19,7 +42,6 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.3.0"
-        buildConfigField("String", "API_BASE_URL", "\"https://comedorapp.up.railway.app\"")
     }
 
     buildFeatures {
@@ -30,11 +52,11 @@ android {
     buildTypes {
         debug {
             versionNameSuffix = "-debug"
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080\"")
+            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrlDebug\"")
         }
         release {
             isMinifyEnabled = false
-            buildConfigField("String", "API_BASE_URL", "\"https://comedorapp.up.railway.app\"")
+            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrlRelease\"")
         }
     }
 

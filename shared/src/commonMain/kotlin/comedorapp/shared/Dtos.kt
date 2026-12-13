@@ -123,9 +123,18 @@ data class PedidoDto(
     val total: Double,
     val horaRecogida: String? = null,
     val codigoQr: String? = null,
+    /** Instante UTC en ISO-8601 con sufijo `Z` (ej. `2026-05-13T14:30:00Z`). */
     val creadoEn: String? = null,
+    /** Instante UTC en ISO-8601 con sufijo `Z`. */
     val confirmadoEn: String? = null,
+    /**
+     * Fin de la ventana de confirmación calculado por el servidor con
+     * CONFIRMACION_MINUTOS. Instante UTC con sufijo `Z`.
+     */
+    val confirmacionExpiraEn: String? = null,
+    /** Límite de recogida calculado por el servidor. Instante UTC con sufijo `Z`. */
     val limiteRecogida: String? = null,
+    /** Instante UTC en ISO-8601 con sufijo `Z`. */
     val entregadoEn: String? = null,
     val items: List<PedidoProductoDto> = emptyList()
 )

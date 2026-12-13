@@ -2,6 +2,7 @@ package comedorapp.server.auth
 
 import comedorapp.server.db.DatabaseFactory.dbQuery
 import comedorapp.server.db.tables.UsuariosTable
+import comedorapp.server.services.toUtcIsoString
 import comedorapp.shared.ReputacionEstado
 import comedorapp.shared.Rol
 import comedorapp.shared.UsuarioDto
@@ -50,7 +51,7 @@ fun ResultRow.toUsuarioDto(): UsuarioDto = UsuarioDto(
     correo = this[UsuariosTable.correo],
     rol = this[UsuariosTable.rol],
     reputacionEstado = this[UsuariosTable.reputacionEstado],
-    restringidoHasta = this[UsuariosTable.restringidoHasta]?.toString(),
+    restringidoHasta = this[UsuariosTable.restringidoHasta]?.toUtcIsoString(),
 )
 
 suspend fun fetchUsuarioDto(userId: Int): UsuarioDto? = dbQuery {

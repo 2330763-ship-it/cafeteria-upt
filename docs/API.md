@@ -7,7 +7,7 @@ Base URL (producción): URL del servicio en Railway.
 - JSON en requests/responses (`Content-Type: application/json`).
 - Autenticación: `Authorization: Bearer <JWT>` en endpoints protegidos.
 - Errores: `{ "error": "mensaje", "codigo": "CODIGO" }`.
-- Fechas/horas en formato ISO-8601 (UTC), ej. `2026-05-13T14:30:00`.
+- Fechas/horas en formato ISO-8601 **UTC con sufijo `Z`**, ej. `2026-05-13T14:30:00Z`. El cliente muestra la hora en su zona local; el servidor nunca usa su zona horaria local.
 - Roles: `ESTUDIANTE`, `EMPLEADO`.
 
 ## Salud
@@ -99,9 +99,10 @@ Crea pedido (estado inicial `PENDIENTE_CONFIRMACION`).
 ```json
 {
   "items": [{ "productoId": 1, "cantidad": 2 }, { "productoId": 5, "cantidad": 1 }],
-  "horaRecogida": "2026-05-13T14:30:00"
+  "horaRecogida": "2026-05-13T14:30:00Z"
 }
 ```
+`horaRecogida` es opcional y se interpreta como UTC si no trae offset.
 Reglas:
 - Valida existencia, disponibilidad y stock.
 - Calcula total con precios actuales y guarda precio histórico por item.
@@ -113,6 +114,11 @@ Reglas:
 ### GET /pedidos
 Lista pedidos del usuario autenticado (más recientes primero).
 
+Cada `PedidoDto` incluye:
+- `creadoEn`, `confirmadoEn`, `confirmacionExpiraEn`, `limiteRecogida`, `entregadoEn` y `horaRecogida` como ISO-8601 UTC con `Z`.
+- `confirmacionExpiraEn = creadoEn + CONFIRMACION_MINUTOS` (lo calcula el servidor).
+- `limiteRecogida = momento en que pasa a LISTO + LIMITE_RECOGIDA_MINUTOS`.
+
 ### GET /pedidos/{id}
 Detalle de pedido. El estudiante solo puede ver los suyos; el empleado puede ver cualquiera.
 
@@ -120,8 +126,8 @@ Detalle de pedido. El estudiante solo puede ver los suyos; el empleado puede ver
 Confirma "Voy por él".
 - Solo el dueño.
 - Solo si está `PENDIENTE_CONFIRMACION`.
-- Solo dentro de la ventana de confirmación (`CONFIRMACION_MINUTOS`, default 5).
-- Cambia a `EN_PREPARACION` y guarda `confirmadoEn`.
+- Solo dentro de la ventana de confirmación (`CONFIRMACION_MINUTOS`, default 5; el cliente usa `confirmacionExpiraEn`).
+- Cambia a `EN_PREPARACION` y guarda `confirmadoEn` (UTC con `Z`).
 - Si la ventana expiró, el pedido se cancela y responde `409`.
 
 ### POST /pedidos/{id}/cancelar

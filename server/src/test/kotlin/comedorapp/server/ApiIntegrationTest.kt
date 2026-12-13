@@ -94,6 +94,7 @@ class ApiIntegrationTest {
         val menuService = MenuService()
         val pedidoService = PedidoService(config, reputacionService)
         routing {
+            get("/health") { call.respond(mapOf("status" to "healthy")) }
             authRoutes(authService)
             menuRoutes(menuService)
             pedidoRoutes(pedidoService)
@@ -123,6 +124,17 @@ class ApiIntegrationTest {
 
     private fun HttpRequestBuilder.bearer(token: String) {
         header(HttpHeaders.Authorization, "Bearer $token")
+    }
+
+    // ---------- SALUD ----------
+
+    @Test
+    fun `health responde 200 sin autenticacion`() = testApplication {
+        setupDb()
+        application { testModule() }
+        val res = client.get("/health")
+        assertEquals(HttpStatusCode.OK, res.status)
+        assertTrue(res.bodyText().contains("healthy"))
     }
 
     // ---------- AUTH ----------

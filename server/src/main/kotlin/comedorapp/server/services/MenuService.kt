@@ -186,12 +186,7 @@ class MenuService {
         titulo = this[PromocionesTable.titulo],
         descripcion = this[PromocionesTable.descripcion],
         precioCombo = this[PromocionesTable.precioCombo].toDouble(),
-        vigenteHasta = this[PromocionesTable.vigenteHasta]?.toString(),
+        vigenteHasta = this[PromocionesTable.vigenteHasta]?.toUtcIsoString(),
         activa = this[PromocionesTable.activa],
     )
-}
-
-fun parseDateTime(value: String): kotlinx.datetime.LocalDateTime {
-    return runCatching { kotlinx.datetime.LocalDateTime.parse(value) }
-        .getOrElse { throw ApiException(HttpStatusCode.BadRequest, "Fecha inválida: $value (usa ISO-8601, ej. 2026-05-13T14:30:00)", "INVALID_DATE") }
 }

@@ -175,7 +175,7 @@ class ComedorDaoTest {
         val pedido = PedidoDto(
             id = 9, usuarioId = 1, nombreUsuario = "Ana", estado = EstadoPedido.EN_PREPARACION, total = 30.0,
             horaRecogida = null, codigoQr = "qr", creadoEn = "2026-03-01T10:00:00Z", confirmadoEn = null,
-            limiteRecogida = null, entregadoEn = null,
+            confirmacionExpiraEn = "2026-03-01T10:05:00Z", limiteRecogida = null, entregadoEn = null,
             items = listOf(
                 PedidoProductoDto(productoId = 5, nombreProducto = "Sandwich", cantidad = 1, precioUnitario = 30.0, tiempoPreparacion = TiempoPreparacion.DE_10_A_25),
             ),
@@ -184,6 +184,7 @@ class ComedorDaoTest {
         assertEquals("DE_10_A_25", itemEntities.single().tiempoPreparacion)
         val reconstruido = pedido.toEntity().toDto(itemEntities)
         assertEquals(TiempoPreparacion.DE_10_A_25, reconstruido.items.single().tiempoPreparacion)
+        assertEquals("2026-03-01T10:05:00Z", reconstruido.confirmacionExpiraEn)
 
         // Valor desconocido en DB no rompe (fallback seguro)
         val desconocido = ProductoEntity(6, 1, "X", "", 1.0, tiempoPreparacion = "RARO").toDto()

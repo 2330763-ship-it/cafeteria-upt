@@ -57,6 +57,7 @@ import comedorapp.ui.components.LoadingState
 import comedorapp.ui.components.TiempoPreparacionBadge
 import comedorapp.ui.components.generateQrBitmap
 import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -176,13 +177,18 @@ private fun PedidoActivo(
 
         // Cuenta regresiva
         if (pedido.estado == EstadoPedido.PENDIENTE_CONFIRMACION) {
-            val limiteConfirmacionMs = pedido.creadoEn?.toEpochMillisUtc()?.plus(5 * 60 * 1000)
-            val restante = ((limiteConfirmacionMs ?: 0L) - ahoraMs).coerceAtLeast(0L)
-            CuentaRegresiva(
-                titulo = "Tiempo para confirmar",
-                restanteMs = restante,
-                urgente = restante <= 60_000,
-            )
+            // El servidor calcula el fin de la ventana en UTC (confirmacionExpiraEn).
+            // Fallback para pedidos antiguos en caché: creadoEn + 5 minutos.
+            val limiteConfirmacionMs = pedido.confirmacionExpiraEn?.toEpochMillisUtc()
+                ?: pedido.creadoEn?.toEpochMillisUtc()?.plus(5 * 60 * 1000)
+            if (limiteConfirmacionMs != null) {
+                val restante = (limiteConfirmacionMs - ahoraMs).coerceAtLeast(0L)
+                CuentaRegresiva(
+                    titulo = "Tiempo para confirmar",
+                    restanteMs = restante,
+                    urgente = restante <= 60_000,
+                )
+            }
         }
         if (pedido.estado == EstadoPedido.LISTO) {
             val limiteMs = pedido.limiteRecogida?.toEpochMillisUtc()
@@ -372,5 +378,8 @@ private fun EstadoPedido.esMostrarQr(): Boolean =
     this == EstadoPedido.EN_PREPARACION || this == EstadoPedido.LISTO
 
 private fun String.toEpochMillisUtc(): Long? = runCatching {
+    Instant.parse(this).toEpochMilliseconds()
+}.recoverCatching {
+    // Compatibilidad con respuestas/caché antiguas sin sufijo Z.
     LocalDateTime.parse(this).toInstant(TimeZone.UTC).toEpochMilliseconds()
 }.getOrNull()

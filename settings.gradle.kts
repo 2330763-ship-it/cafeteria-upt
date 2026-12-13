@@ -1,6 +1,8 @@
 rootProject.name = "ComedorApp"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
+val serverOnly = providers.gradleProperty("serverOnly").orNull?.toBoolean() == true
+
 pluginManagement {
     repositories {
         google {
@@ -30,6 +32,8 @@ dependencyResolutionManagement {
 
 include(":shared")
 include(":server")
-include(":composeApp")
-include(":androidApp")
+if (!serverOnly) {
+    include(":composeApp")
+    include(":androidApp")
+}
 

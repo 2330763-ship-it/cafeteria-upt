@@ -101,8 +101,3 @@ class ReputacionService {
         return nuevoEstado
     }
 }
-
-/** Helpers de conversión UTC (el proyecto almacena tiempos en UTC). */
-fun LocalDateTime.toInstantUtc(): Instant = this.toInstant(TimeZone.UTC)
-fun Instant.toLocalDateTimeUtc(): LocalDateTime = this.toLocalDateTime(TimeZone.UTC)
-fun ahoraUtc(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.UTC)

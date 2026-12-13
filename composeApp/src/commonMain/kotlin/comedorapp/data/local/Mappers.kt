@@ -77,6 +77,7 @@ fun PedidoDto.toEntity() = PedidoEntity(
     codigoQr = codigoQr,
     creadoEn = creadoEn,
     confirmadoEn = confirmadoEn,
+    confirmacionExpiraEn = confirmacionExpiraEn,
     limiteRecogida = limiteRecogida,
     entregadoEn = entregadoEn,
 )
@@ -102,6 +103,7 @@ fun PedidoEntity.toDto(items: List<PedidoProductoEntity>) = PedidoDto(
     codigoQr = codigoQr,
     creadoEn = creadoEn,
     confirmadoEn = confirmadoEn,
+    confirmacionExpiraEn = confirmacionExpiraEn,
     limiteRecogida = limiteRecogida,
     entregadoEn = entregadoEn,
     items = items.map {

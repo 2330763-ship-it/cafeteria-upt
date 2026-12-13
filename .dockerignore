@@ -1,0 +1,35 @@
+# Control de versiones / IDE
+.git
+.gitignore
+.gradle
+.kotlin
+.idea
+.vscode
+
+# Salidas de build
+build
+**/build
+*.apk
+*.aab
+
+# Secretos y configuración local (NUNCA deben entrar a la imagen)
+.env
+.env.*
+local.properties
+**/google-services.json
+**/GoogleService-Info.plist
+service-account*.json
+*firebase-adminsdk*.json
+server/secrets/
+*.jks
+*.keystore
+
+# Logs y temporales
+*.log
+Thumbs.db
+.DS_Store
+
+# Módulos que no se compilan en serverOnly (se excluyen en settings.gradle.kts)
+composeApp
+androidApp
+docs

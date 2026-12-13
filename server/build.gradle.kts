@@ -14,6 +14,13 @@ application {
     applicationDefaultJvmArgs = listOf("-Dio.ktor.development=true")
 }
 
+// Fat jar ejecutable para Docker/Railway: ./gradlew :server:buildFatJar -PserverOnly=true
+ktor {
+    fatJar {
+        archiveFileName.set("server-all.jar")
+    }
+}
+
 dependencies {
     implementation(projects.shared)
 

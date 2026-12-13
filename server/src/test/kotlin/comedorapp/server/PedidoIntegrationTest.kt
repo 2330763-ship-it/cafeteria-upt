@@ -26,6 +26,7 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.testing.*
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.serialization.builtins.ListSerializer
@@ -189,12 +190,21 @@ class PedidoIntegrationTest {
         assertTrue(pedido.total > 0)
         assertNotNull(pedido.codigoQr)
 
+        // Las fechas de negocio viajan en UTC explícito (Z), sin depender de la zona del servidor.
+        val creadoEn = pedido.creadoEn!!
+        val confirmacionExpiraEn = pedido.confirmacionExpiraEn!!
+        assertTrue(creadoEn.endsWith("Z"), "creadoEn debe terminar en Z: $creadoEn")
+        assertTrue(confirmacionExpiraEn.endsWith("Z"), "confirmacionExpiraEn debe terminar en Z")
+        val creado = Instant.parse(creadoEn)
+        val expira = Instant.parse(confirmacionExpiraEn)
+        assertEquals(5, (expira - creado).inWholeMinutes)
+
         // Confirmar (Voy por él)
         val confRes = client.post("/pedidos/${pedido.id}/confirmar") { bearer(alumno.token) }
         assertEquals(HttpStatusCode.OK, confRes.status, confRes.bodyAsText())
         val confirmado = json.decodeFromString(PedidoDto.serializer(), confRes.bodyAsText())
         assertEquals(EstadoPedido.EN_PREPARACION, confirmado.estado)
-        assertNotNull(confirmado.confirmadoEn)
+        assertTrue(confirmado.confirmadoEn!!.endsWith("Z"))
 
         // Empleado pasa a LISTO
         val listoRes = client.patch("/empleado/pedidos/${pedido.id}/estado") {
@@ -205,7 +215,7 @@ class PedidoIntegrationTest {
         assertEquals(HttpStatusCode.OK, listoRes.status, listoRes.bodyAsText())
         val listo = json.decodeFromString(PedidoDto.serializer(), listoRes.bodyAsText())
         assertEquals(EstadoPedido.LISTO, listo.estado)
-        assertNotNull(listo.limiteRecogida)
+        assertTrue(listo.limiteRecogida!!.endsWith("Z"))
 
         // Validar QR -> ENTREGADO
         val qrRes = client.post("/empleado/pedidos/validar-qr") {
@@ -216,7 +226,7 @@ class PedidoIntegrationTest {
         assertEquals(HttpStatusCode.OK, qrRes.status, qrRes.bodyAsText())
         val entregado = json.decodeFromString(PedidoDto.serializer(), qrRes.bodyAsText())
         assertEquals(EstadoPedido.ENTREGADO, entregado.estado)
-        assertNotNull(entregado.entregadoEn)
+        assertTrue(entregado.entregadoEn!!.endsWith("Z"))
     }
 
     @Test

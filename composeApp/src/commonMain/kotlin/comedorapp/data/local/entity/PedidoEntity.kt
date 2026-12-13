@@ -14,6 +14,7 @@ data class PedidoEntity(
     val codigoQr: String? = null,
     val creadoEn: String? = null,
     val confirmadoEn: String? = null,
+    val confirmacionExpiraEn: String? = null,
     val limiteRecogida: String? = null,
     val entregadoEn: String? = null,
 )

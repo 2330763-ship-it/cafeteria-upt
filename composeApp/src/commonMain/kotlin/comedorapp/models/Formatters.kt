@@ -3,6 +3,10 @@ package comedorapp.models
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.ReputacionEstado
 import comedorapp.shared.TiempoPreparacion
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlin.math.abs
 import kotlin.math.round
 
@@ -14,8 +18,20 @@ fun Double.aMoneda(): String {
     return "$signo$${abs / 100}.${(abs % 100).toString().padStart(2, '0')}"
 }
 
-/** Convierte un ISO-8601 (`2026-05-13T14:30:00`) en algo legible breve. */
-fun String.fechaCorta(): String = replace('T', ' ').take(16)
+/**
+ * Convierte un ISO-8601 UTC (`2026-05-13T14:30:00Z`) a la zona horaria del
+ * dispositivo (`America/Mexico_City` en el teléfono) y lo muestra breve.
+ *
+ * Si el texto no trae offset (datos antiguos en caché), se conserva tal cual.
+ */
+fun String.fechaCorta(zona: TimeZone = TimeZone.currentSystemDefault()): String {
+    val local = runCatching { Instant.parse(this).toLocalDateTime(zona) }
+        .getOrElse { runCatching { LocalDateTime.parse(this) }.getOrNull() }
+        ?: return replace('T', ' ').take(16)
+    val hh = local.hour.toString().padStart(2, '0')
+    val mm = local.minute.toString().padStart(2, '0')
+    return "${local.date} $hh:$mm"
+}
 
 fun EstadoPedido.etiqueta(): String = when (this) {
     EstadoPedido.PENDIENTE_CONFIRMACION -> "Pendiente de confirmar"

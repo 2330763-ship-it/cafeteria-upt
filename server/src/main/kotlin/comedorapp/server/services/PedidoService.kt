@@ -349,18 +349,22 @@ class PedidoService(
                     tiempoPreparacion = it[ProductosTable.tiempoPreparacion],
                 )
             }
+        val creado = row[PedidosTable.creadoEn]
+        val confirmacionExpira = creado.toInstantUtc()
+            .plus(config.confirmacionMinutos, DateTimeUnit.MINUTE, TimeZone.UTC)
         return PedidoDto(
             id = pedidoId,
             usuarioId = row[PedidosTable.usuarioId],
             nombreUsuario = nombreUsuario,
             estado = row[PedidosTable.estado],
             total = row[PedidosTable.total].toDouble(),
-            horaRecogida = row[PedidosTable.horaRecogida]?.toString(),
+            horaRecogida = row[PedidosTable.horaRecogida]?.toUtcIsoString(),
             codigoQr = row[PedidosTable.codigoQr],
-            creadoEn = row[PedidosTable.creadoEn].toString(),
-            confirmadoEn = row[PedidosTable.confirmadoEn]?.toString(),
-            limiteRecogida = row[PedidosTable.limiteRecogida]?.toString(),
-            entregadoEn = row[PedidosTable.entregadoEn]?.toString(),
+            creadoEn = creado.toUtcIsoString(),
+            confirmadoEn = row[PedidosTable.confirmadoEn]?.toUtcIsoString(),
+            confirmacionExpiraEn = confirmacionExpira.toString(),
+            limiteRecogida = row[PedidosTable.limiteRecogida]?.toUtcIsoString(),
+            entregadoEn = row[PedidosTable.entregadoEn]?.toUtcIsoString(),
             items = items,
         )
     }
