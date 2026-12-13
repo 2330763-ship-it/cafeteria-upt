@@ -1,386 +1,163 @@
-# API
-
-Base URL (local): `http://localhost:8080`\
-Base URL (producción): URL del servicio en Railway.
-
-## Convenciones
-
-* JSON en requests/responses (`Content-Type: application/json`).
-* Autenticación: `Authorization: Bearer <JWT>` en endpoints protegidos.
-* Errores: `{ "error": "mensaje", "codigo": "CODIGO" }`.
-* Fechas/horas en formato ISO-8601 **UTC con sufijo `Z`**, ej. `2026-05-13T14:30:00Z`. El cliente muestra la hora en su zona local; el servidor nunca usa su zona horaria local.
-* Roles: `ESTUDIANTE`, `EMPLEADO`.
-
-## Salud
-
-* `GET /` → `{ "app": "ComedorApp API", "status": "ok" }`
-* `GET /health` → `{ "status": "healthy" }`
-
-## Auth
-
-### POST /auth/registro
-
-Crea cuenta de estudiante.
-
-```json
-{ "nombre": "Ana García", "correo": "ana@upt.edu.mx", "password": "Password123!" }
-```
-
-Respuesta `201`:
-
-```json
-{ "token": "<jwt>", "usuario": { "id": 1, "nombre": "Ana García", "correo": "ana@upt.edu.mx", "rol": "ESTUDIANTE", "reputacionEstado": "NORMAL", "restringidoHasta": null } }
-```
-
-Notas: el registro público siempre crea rol `ESTUDIANTE`. Correos duplicados → `409`.
-
-### POST /auth/login
-
-```json
-{ "correo": "alumno1@upt.edu.mx", "password": "********" }
-```
-
-Respuesta `200`: igual que registro (`token` + `usuario`). Credenciales inválidas → `401`.
-
-### GET /me
-
-**Auth**
-
-Devuelve el usuario actual, incluido su estado de reputación.
-
-### POST /dispositivos
-
-**Auth**
-
-Registra el token FCM del dispositivo.
-
-```json
-{ "tokenFcm": "<token-fcm>", "plataforma": "ANDROID" }
-```
-
-Respuesta `201`:
-
-```json
-{ "mensaje": "Dispositivo registrado" }
-```
-
-* Es idempotente por token: repetir la petición no crea duplicados.
-* Un token pertenece a un solo usuario. Si el mismo dispositivo inicia sesión con otra cuenta, el token se reasigna al usuario actual.
-* `plataforma` es opcional (`ANDROID` por defecto).
-
-### DELETE /dispositivos?token={tokenFcm}
-
-**Auth**
-
-Elimina el token del usuario autenticado. Se usa al cerrar sesión o al desactivar las notificaciones.
-
-Respuesta `200`:
-
-```json
-{ "mensaje": "Dispositivo eliminado" }
-```
-
-Si el token no existe, también responde `200` (idempotente).
-
-### POST /dispositivos/prueba
-
-**Auth**
-
-Envía una notificación de prueba a todos los dispositivos registrados del usuario.
-
-Respuesta `200`:
-
-```json
-{ "mensaje": "Notificación de prueba enviada a N dispositivo(s)" }
-```
-
-Si el servidor no tiene credenciales FCM configuradas responde `503` y el resto de la API sigue funcionando.
-
-### Notificaciones push automáticas
-
-El backend envía notificaciones FCM (HTTP v1) con un payload de datos:
-
-| Momento                                  | Destinatario | `tipo`                  | Título                                            |
-| ---------------------------------------- | ------------ | ----------------------- | ------------------------------------------------- |
-| Pedido creado (`PENDIENTE_CONFIRMACION`) | Estudiante   | `PEDIDO_CREADO`         | ¿Vas por él? Confirma en 5 minutos                |
-| Pedido confirmado                        | Empleados    | `PEDIDO_CONFIRMADO`     | Nuevo pedido #N                                   |
-| Pedido `LISTO`                           | Estudiante   | `PEDIDO_LISTO`          | Tu pedido está listo                              |
-| Faltan ≤5 min para el límite de recogida | Estudiante   | `RECORDATORIO_RECOGIDA` | Te quedan 5 min para recoger                      |
-| Pedido `NO_RECOGIDO`                     | Estudiante   | `PEDIDO_NO_RECOGIDO`    | Pedido no recogido (incluye efecto en reputación) |
-| Cancelación por no confirmar a tiempo    | Estudiante   | `PEDIDO_CANCELADO`      | Pedido cancelado (incluye efecto en reputación)   |
-
-Cada mensaje incluye `tipo`, `pedidoId` y `estado` en `data`. La app Android abre la pantalla del pedido al tocar la notificación.
-
-Detalles de implementación:
-
-* Se evita duplicar envíos con la tabla `notificaciones_enviadas` (`pedido_id` + `tipo`, índice único).
-* Los envíos se lanzan en segundo plano: un fallo de FCM nunca retrasa ni rompe la respuesta del pedido.
-* Si FCM responde `UNREGISTERED`/`INVALID_ARGUMENT`, el token se elimina de `dispositivos`.
-* Si `FCM_SERVICE_ACCOUNT_JSON` falta o es inválido, el servidor arranca y opera normalmente sin push (solo registra un aviso).
-
-## Menú
-
-### GET /categorias
-
-Lista categorías.
-
-Respuesta `200`:
-
-```json
-[{ "id": 1, "nombre": "Desayunos" }]
-```
-
-### POST /categorias
-
-**Auth EMPLEADO**
-
-```json
-{ "nombre": "Bebidas calientes" }
-```
-
-### GET /productos?categoria={id}
-
-Lista productos, opcionalmente filtrados por categoría. Incluye `calificacionPromedio` y `tiempoPreparacion` (`INMEDIATO` | `DE_5_A_15` | `DE_10_A_25`, minutos 0-0, 5-15, 10-25).
-
-### GET /productos/{id}
-
-Detalle de producto.
-
-### POST /productos
-
-**Auth EMPLEADO**
-
-```json
-{ "categoriaId": 1, "nombre": "Chilaquiles", "descripcion": "...", "precio": 45.0, "disponible": true, "empaquetado": false, "imagenUrl": null, "stock": 20, "tiempoPreparacion": "DE_5_A_15" }
-```
-
-### PUT /productos/{id}
-
-**Auth EMPLEADO**
-
-Actualiza producto completo. Usa el mismo body que `POST /productos`.
-
-### DELETE /productos/{id}
-
-**Auth EMPLEADO**
-
-Elimina producto.
-
-### PATCH /productos/{id}/disponibilidad
-
-**Auth EMPLEADO**
-
-```json
-{ "disponible": false }
-```
-
-### PATCH /productos/{id}/stock
-
-**Auth EMPLEADO**
-
-```json
-{ "stock": 15 }
-```
-
-### GET /promociones
-
-Lista promociones.
-
-### POST /promociones
-
-**Auth EMPLEADO**
-
-```json
-{ "titulo": "Combo Desayuno", "descripcion": "...", "precioCombo": 48.0, "vigenteHasta": "2026-12-31T23:59:59", "activa": true }
-```
-
-### PUT /promociones/{id}
-
-**Auth EMPLEADO**
-
-Actualiza promoción.
-
-### DELETE /promociones/{id}
-
-**Auth EMPLEADO**
-
-Elimina promoción.
-
-## Pedidos
-
-**Estudiante, auth**
-
-### POST /pedidos
-
-Crea un pedido con estado inicial `PENDIENTE_CONFIRMACION`.
-
-```json
-{
-  "items": [{ "productoId": 1, "cantidad": 2 }, { "productoId": 5, "cantidad": 1 }],
-  "horaRecogida": "2026-05-13T14:30:00Z"
-}
-```
-
-`horaRecogida` es opcional y se interpreta como UTC si no trae offset.
-
-Reglas:
-
-* Valida existencia, disponibilidad y stock.
-* Calcula total con precios actuales y guarda precio histórico por item.
-* Descuenta stock al crear.
-* Genera `codigoQr` único.
-* Rechaza si el usuario está `RESTRINGIDO` dentro de los 7 días o `SOLO_PRESENCIAL` (`403`).
-* Aplica recuperación automática a `NORMAL` si ya pasaron 30 días sin incumplimientos.
-
-### GET /pedidos
-
-Lista los pedidos del usuario autenticado, más recientes primero.
-
-Cada `PedidoDto` incluye:
-
-* `creadoEn`, `confirmadoEn`, `confirmacionExpiraEn`, `limiteRecogida`, `entregadoEn` y `horaRecogida` como ISO-8601 UTC con `Z`.
-* `confirmacionExpiraEn = creadoEn + CONFIRMACION_MINUTOS` (lo calcula el servidor).
-* `limiteRecogida = momento en que pasa a LISTO + LIMITE_RECOGIDA_MINUTOS`.
-
-### GET /pedidos/{id}
-
-Detalle de pedido. El estudiante solo puede ver los suyos; el empleado puede ver cualquiera.
-
-### POST /pedidos/{id}/confirmar
-
-Confirma “Voy por él”.
-
-* Solo el dueño.
-* Solo si está `PENDIENTE_CONFIRMACION`.
-* Solo dentro de la ventana de confirmación (`CONFIRMACION_MINUTOS`, default 5; el cliente usa `confirmacionExpiraEn`).
-* Cambia a `EN_PREPARACION` y guarda `confirmadoEn` (UTC con `Z`).
-* Si la ventana expiró, el pedido se cancela y responde `409`.
-
-### POST /pedidos/{id}/cancelar
-
-Cancela el pedido del dueño, solo si está en `PENDIENTE_CONFIRMACION` o `EN_PREPARACION`. Devuelve stock.
-
-### POST /pedidos/{id}/llegue
-
-Marca intención de llegada. Solo el dueño y con pedido `LISTO`. La validación GPS real se implementa en Fase 6.
-
-## Empleado
-
-**Auth EMPLEADO**
-
-### GET /empleado/pedidos?estado=LISTO
-
-Lista pedidos. El filtro por estado es opcional:
-
-* `PENDIENTE_CONFIRMACION`
-* `EN_PREPARACION`
-* `LISTO`
-* `ENTREGADO`
-* `NO_RECOGIDO`
-* `CANCELADO`
-
-### PATCH /empleado/pedidos/{id}/estado
-
-```json
-{ "estado": "LISTO" }
-```
-
-Transiciones válidas:
-
-* `PENDIENTE_CONFIRMACION` → `EN_PREPARACION` | `CANCELADO`
-* `EN_PREPARACION` → `LISTO` | `CANCELADO`
-* `LISTO` → `ENTREGADO` | `NO_RECOGIDO`
-* `ENTREGADO` / `NO_RECOGIDO` / `CANCELADO` → ninguna
-
-Efectos:
-
-* Al pasar a `LISTO`: se fija `limiteRecogida = ahora + LIMITE_RECOGIDA_MINUTOS` (default 30).
-* Al pasar a `ENTREGADO`: se fija `entregadoEn`.
-* Al pasar a `CANCELADO`: se devuelve stock.
-
-### POST /empleado/pedidos/validar-qr
-
-```json
-{ "codigoQr": "PED-..." }
-```
-
-Valida el QR y marca el pedido como `ENTREGADO` si está `EN_PREPARACION` o `LISTO`. Responde el pedido actualizado.
-
-Errores:
-
-* QR no encontrado (`404`).
-* Ya entregado, cancelado o estado inválido (`409`).
-
-## Máquina de estados del pedido
+# ComedorApp
+
+Aplicación multiplataforma para pedidos anticipados en la cafetería de la
+**Universidad Politécnica de Tulancingo (UPT)**. El estudiante pide desde el celular y
+paga **en efectivo al recoger**; la cafetería administra los pedidos desde una app de
+empleado y un panel web servido por el mismo backend.
+
+- Servidor (producción): <https://cafeteria-upt-production.up.railway.app>
+- Panel web: <https://cafeteria-upt-production.up.railway.app/panel>
+- API JSON: `/`, documentación en [`docs/API.md`](docs/API.md)
+
+## Funcionalidad
+
+El catálogo semilla incluye **10 categorías y 69 productos reales** de la cafetería
+(con precios, tiempo de preparación, stock y productos empaquetados).
+
+- **Estudiante:** menú con categorías, precios, disponibilidad y tiempo de preparación;
+  carrito; pedido con hora de recogida; QR; confirmación “Voy por él”; historial;
+  reseñas de productos; chat con la cafetería; asistente de IA.
+- **Cafetería:** app de empleado (pedidos, escáner QR, cuenta) y **panel web** con
+  tablero en tiempo real, validación de QR, chat, administración de menú y promociones,
+  y resumen del día.
+- **Push:** FCM HTTP v1 para pedido creado, confirmado, listo, recordatorio, no recogido,
+  cancelado y mensajes de chat.
+- **Sensores:** GPS puntual con validación Haversine en el servidor (“Ya llegué”) y
+  cámara con ML Kit para leer el QR del pedido.
+- **Offline-first:** menú, historial y datos del usuario se leen desde Room; las
+  escrituras requieren conexión y muestran mensajes claros.
+- **Asistente:** Gemini con prompt armado en el servidor, menú real y validación de
+  productos sugeridos.
+
+## Arquitectura (resumen)
 
 ```
-PENDIENTE_CONFIRMACION → EN_PREPARACION → LISTO → ENTREGADO
+App Android estudiante ─┐
+App Android empleado ───┼── HTTPS/JWT ──> Ktor (Railway) ──> MySQL
+Panel web /panel ───────┘                    │
+                                             ├─> Firebase Cloud Messaging (push)
+                                             └─> Gemini API (asistente)
 ```
 
-* `PENDIENTE_CONFIRMACION` → `EN_PREPARACION`: confirmar “Voy por él”.
-* `EN_PREPARACION` → `LISTO`: empleado.
-* `LISTO` → `ENTREGADO`: QR o empleado.
+Monorepo Gradle:
 
-Salidas alternas:
+```
+shared/       DTOs y enums comunes (KMP)
+server/       Ktor + Exposed + MySQL + panel web estático
+composeApp/   UI/lógica KMP con Compose Multiplatform + Room
+androidApp/   Launcher Android (builds debug, demo y release)
+docs/         API, arquitectura, despliegue, demo, presentación y preguntas
+documentation/ Copia sincronizada para GitBook
+```
 
-* `PENDIENTE_CONFIRMACION` → `CANCELADO`: usuario cancela o expira confirmación.
-* `EN_PREPARACION` → `CANCELADO`: usuario o empleado cancela.
-* `LISTO` → `NO_RECOGIDO`: expira límite de recogida o job.
+Detalle completo en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 
-## Reputación
+## Requisitos
 
-Se registra un incumplimiento cuando un pedido pasa a `NO_RECOGIDO` y cuando se cancela automáticamente por no confirmar dentro de la ventana (`CONFIRMACION_MINUTOS`). Una cancelación manual del usuario no genera incumplimiento.
+- JDK 21+
+- Android Studio / Android SDK (para la app)
+- MySQL 8 (local o Railway)
 
-* 1.º incumplimiento en los últimos 30 días: `ADVERTIDO`.
-* 2.º incumplimiento: `RESTRINGIDO` por 7 días (`restringidoHasta`).
-* 3.º incumplimiento: `SOLO_PRESENCIAL`.
-* Recuperación: si no hay incumplimientos en los últimos 30 días, vuelve a `NORMAL` (se recalcula al consultar o crear pedido).
+## Variables de entorno (solo nombres)
 
-Mientras está `RESTRINGIDO` vigente o `SOLO_PRESENCIAL`, no puede crear pedidos anticipados.
+Copia `.env.example` y ajusta los valores. **Nunca subas `.env` ni credenciales al repo.**
 
-## Jobs periódicos
+- Base de datos: `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, `MYSQLPASSWORD`
+- Servidor: `PORT`, `APP_ENV`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_REALM`
+- Reglas de negocio: `CONFIRMACION_MINUTOS`, `LIMITE_RECOGIDA_MINUTOS`,
+  `CAFETERIA_LAT`, `CAFETERIA_LNG`, `CAFETERIA_RADIUS_METERS`
+- Cuentas demo: `EMPLEADO_PASSWORD`, `ESTUDIANTE_PASSWORD` (si se definen, el servidor
+  actualiza sus hashes al arrancar, sin `DB_RESET` y de forma idempotente)
+- Push: `FCM_SERVICE_ACCOUNT_JSON` (contenido JSON en Railway o ruta local)
+- Asistente: `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`
+- CORS: `CORS_ALLOWED_ORIGINS` (vacío = solo mismo origen)
+- `DB_RESET`: solo desarrollo. En producción/Railway el servidor **rechaza** arrancar con
+  `DB_RESET=true`.
 
-Se ejecutan cada 30 segundos:
+## Correr el backend
 
-{% stepper %}
-{% step %}
-## Cancelar pendientes sin confirmar
+1. Crea la base de datos:
+   ```sql
+   CREATE DATABASE comedorapp CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+2. Exporta las variables de entorno (o usa `.env` con tu cargador preferido).
+3. Ejecuta:
+   ```bash
+   ./gradlew :server:run
+   ```
+   En Windows: `.\gradlew.bat :server:run`.
 
-Los pedidos `PENDIENTE_CONFIRMACION` con más de `CONFIRMACION_MINUTOS` (default 5) pasan a `CANCELADO`, devuelven stock, registran incumplimiento y notifican al estudiante.
-{% endstep %}
+El servidor crea el esquema y carga el seed si la base está vacía. La API queda en
+`http://localhost:8080` y el panel en `http://localhost:8080/panel`.
 
-{% step %}
-## Recordatorio de recogida
+## Correr la app Android
 
-Los pedidos `LISTO` a los que les faltan ≤5 minutos para `limiteRecogida` reciben una notificación, una sola vez por pedido.
-{% endstep %}
+1. Inicia el backend en el puerto `8080`.
+2. Abre el proyecto en Android Studio, sincroniza Gradle y ejecuta el módulo
+   `androidApp` en un emulador.
+3. **Debug** apunta a `http://10.0.2.2:8080` (localhost del PC desde el emulador); en
+   release y demo se usa HTTPS.
+4. APK de desarrollo:
+   ```powershell
+   .\gradlew.bat :androidApp:assembleDebug
+   ```
+   Salida: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 
-{% step %}
-## Marcar no recogidos
+> El emulador debe ser una imagen **con Google Play** para push y FusedLocation. Sin
+> `androidApp/google-services.json` la app compila pero no recibe push.
 
-Los pedidos `LISTO` cuyo `limiteRecogida` ya venció pasan a `NO_RECOGIDO`, generan incumplimiento y reputación, y notifican al estudiante.
-{% endstep %}
-{% endstepper %}
+## Generar el APK de demo (examen)
 
-## Códigos de error comunes
+```powershell
+.\gradlew.bat :androidApp:assembleDemo
+```
 
-| Código | Descripción                                                                                     |
-| ------ | ----------------------------------------------------------------------------------------------- |
-| `400`  | Validación o datos inválidos                                                                    |
-| `401`  | No autenticado o token inválido                                                                 |
-| `403`  | Sin permisos o reputación restringida                                                           |
-| `404`  | Recurso no encontrado                                                                           |
-| `409`  | Conflicto de estado: transición inválida, confirmación expirada, QR ya usado o correo duplicado |
-| `500`  | Error interno                                                                                   |
+- Salida: `androidApp/build/outputs/apk/demo/androidApp-demo.apk`
+- Versión `1.0.0-demo`, API `https://cafeteria-upt-production.up.railway.app`
+- Firmado con la llave de depuración: **no requiere ni sube ningún keystore**.
+- Instalación: `adb install -r androidApp\build\outputs\apk\demo\androidApp-demo.apk`
 
-## Usuarios de prueba
+## Pruebas
 
-| Rol        | Correo              | Contraseña   |
-| ---------- | ------------------- | ------------ |
-| Empleado   | empleado@upt.edu.mx | ver EMPLEADO_PASSWORD |
-| Empleado   | admin@upt.edu.mx    | ver EMPLEADO_PASSWORD |
-| Estudiante | alumno1@upt.edu.mx  | ver ESTUDIANTE_PASSWORD   |
-| Estudiante | alumno2@upt.edu.mx  | ver ESTUDIANTE_PASSWORD   |
-| Estudiante | alumno3@upt.edu.mx  | ver ESTUDIANTE_PASSWORD   |
-| Estudiante | alumno4@upt.edu.mx  | ver ESTUDIANTE_PASSWORD   |
-| Estudiante | alumno5@upt.edu.mx  | ver ESTUDIANTE_PASSWORD   |
+```bash
+./gradlew :server:test              # H2 en memoria, sin MySQL
+./gradlew :composeApp:desktopTest   # Room/DAOs en JVM
+./gradlew :androidApp:assembleDebug
+./gradlew :server:buildFatJar -PserverOnly=true   # jar para Docker/Railway
+```
+
+Las pruebas del servidor cubren auth, pedidos, reputación, llegada GPS, push (FCM
+simulado), chat, reseñas, asistente (LLM simulado), panel, seguridad y límites de login.
+
+## Cuentas demo (seed)
+
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Empleado | `empleado@upt.edu.mx`, `admin@upt.edu.mx` | según `EMPLEADO_PASSWORD` |
+| Estudiante | `alumno1@upt.edu.mx` … `alumno5@upt.edu.mx` | según `ESTUDIANTE_PASSWORD` |
+
+En desarrollo local, si no defines esas variables, el seed usa contraseñas de ejemplo
+solo para pruebas. En producción define ambas variables.
+
+## Documentación
+
+- [`docs/API.md`](docs/API.md): endpoints, reglas y errores.
+- [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md): arquitectura, navegación móvil/web y seguridad.
+- [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md): Railway, Docker, variables y `/panel`.
+- [`docs/DEMO.md`](docs/DEMO.md): guion de 8–10 minutos, checklist y plan B.
+- [`docs/PRESENTACION.md`](docs/PRESENTACION.md): diapositivas y diagramas Mermaid.
+- [`docs/PREGUNTAS_CODIGO.md`](docs/PREGUNTAS_CODIGO.md): preguntas de defensa con archivos.
+- [`documentation/`](documentation/): copia para GitBook.
+
+## Estado por fases
+
+- [x] Fase 0: entorno y documentación inicial
+- [x] Fase 1: monorepo, Gradle, shared, servidor base, esquema y seed
+- [x] Fase 2: auth JWT, menú, pedidos, estados, reputación y jobs
+- [x] Fase 3: app móvil base (tema, navegación, login, menú, carrito)
+- [x] Fase 4: persistencia local (Room + DataStore), QR e historial
+- [x] Fase 5: push FCM, confirmación “Voy por él” y límite de recogida
+- [x] Fase 6: sensores (cámara QR, GPS “Ya llegué”) y modo empleado
+- [x] Fase 7: chat, reseñas y asistente de IA
+- [x] Fase 8: panel web de la cafetería
+- [x] Fase 9: seguridad, APK demo, documentación y presentación

@@ -83,8 +83,8 @@ Notas:
 - **`FCM_SERVICE_ACCOUNT_JSON`** acepta dos formatos:
   - **Railway/producción:** el **contenido JSON completo** de la cuenta de servicio
     (una sola línea o con saltos de línea; se pega como valor de la variable).
-  - **Local:** la **ruta absoluta** al archivo JSON, por ejemplo
-    `C:\laragon\www\cafeteriaupt\server\secrets\test-1d821707-firebase-adminsdk-fbsvc-9774411239.json`.
+  - **Local:** la **ruta absoluta** al archivo JSON de la cuenta de servicio (guárdalo
+    fuera del control de versiones).
   - Si falta o es inválido, el servidor arranca y atiende pedidos normalmente: solo
     registra un aviso y omite los envíos push. No es un requisito para el backend.
   - No se necesita `FCM_PROJECT_ID`: el `project_id` se lee del propio JSON.
@@ -103,8 +103,8 @@ Notas:
   `local.properties`, ni en capturas/documentación.
 
 ### FCM: proyecto y archivos por entorno
-- Proyecto Firebase: `test-1d821707`.
-- **Backend:** cuenta de servicio en `server/secrets/` (ignorada por git) y variable
+- Proyecto Firebase del equipo (el `project_id` se lee del JSON).
+- **Backend:** cuenta de servicio en una carpeta local ignorada por git y variable
   `FCM_SERVICE_ACCOUNT_JSON`.
 - **Android:** descargar `google-services.json` del proyecto Firebase y colocarlo en
   `androidApp/google-services.json` (ignorado por git, nunca se commitea).
@@ -130,10 +130,12 @@ El backend trabaja siempre en **UTC**, independientemente de la zona del servido
 - MySQL se conecta con `serverTimezone=UTC`; no se usan horas locales del servidor.
 
 ## 5. App móvil: URL del backend
-- **Release:** se lee la propiedad Gradle `baseUrlRelease`. Se puede pasar con
-  `-PbaseUrlRelease=https://tu-servicio.up.railway.app` o definirla en
-  `local.properties` (no versionado). Si no se define, se usa la URL de respaldo del
-  proyecto.
+- **Release y demo:** por defecto `https://cafeteria-upt-production.up.railway.app`
+  (propiedades `baseUrlRelease` y `baseUrlDemo`). Para apuntar a otro servidor:
+  `-PbaseUrlDemo=https://tu-servicio.up.railway.app` o en `local.properties`.
+- **Demo (APK instalable):** `.\gradlew.bat :androidApp:assembleDemo`. Salida:
+  `androidApp/build/outputs/apk/demo/androidApp-demo.apk`. Versión `1.0.0-demo`, firmada
+  con la llave de depuración; apunta por HTTPS a Railway.
 - **Debug:** por defecto `http://10.0.2.2:8080` (localhost del PC desde el emulador).
   Para apuntar a un servidor remoto sin tocar código, define `baseUrlDebug` en
   `local.properties` o como propiedad Gradle:
