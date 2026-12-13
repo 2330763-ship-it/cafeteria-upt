@@ -36,7 +36,8 @@ fun baseUrlProperty(name: String, default: String): String {
 }
 
 val apiBaseUrlDebug = baseUrlProperty("baseUrlDebug", "http://10.0.2.2:8080")
-val apiBaseUrlRelease = baseUrlProperty("baseUrlRelease", "https://comedorapp.up.railway.app")
+val apiBaseUrlRelease = baseUrlProperty("baseUrlRelease", "https://cafeteria-upt-production.up.railway.app")
+val apiBaseUrlDemo = baseUrlProperty("baseUrlDemo", "https://cafeteria-upt-production.up.railway.app")
 
 android {
     namespace = "mx.edu.upt.comedorapp"
@@ -48,8 +49,8 @@ android {
         applicationId = "mx.edu.upt.comedorapp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.3.0"
+        versionCode = 100
+        versionName = "1.0.0"
     }
 
     buildFeatures {
@@ -65,6 +66,16 @@ android {
         release {
             isMinifyEnabled = false
             buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrlRelease\"")
+        }
+        // Build instalable para la demo/examen: HTTPS al servidor de Railway,
+        // firmado con la llave de depuración (no se usa ni sube ningún keystore).
+        create("demo") {
+            initWith(getByName("debug"))
+            signingConfig = signingConfigs.getByName("debug")
+            versionNameSuffix = "-demo"
+            isDebuggable = true
+            matchingFallbacks += listOf("debug")
+            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrlDemo\"")
         }
     }
 

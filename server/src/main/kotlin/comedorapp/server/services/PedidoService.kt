@@ -247,9 +247,6 @@ class PedidoService(
 
     // ---- Empleado ----
 
-    suspend fun listarPedidosPorEstado(estado: EstadoPedido?, viewerId: Int = 0): List<PedidoDto> =
-        listarPedidosPorEstados(estado?.let { listOf(it) }, viewerId)
-
     /** Lista pedidos de uno o varios estados; `null` o vacío devuelve todos. */
     suspend fun listarPedidosPorEstados(estados: List<EstadoPedido>?, viewerId: Int = 0): List<PedidoDto> = dbQuery {
         val query = if (estados.isNullOrEmpty()) {

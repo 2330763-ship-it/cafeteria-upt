@@ -27,6 +27,7 @@ import comedorapp.shared.UsuarioDto
 import comedorapp.shared.ValidarQrRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -225,6 +226,12 @@ class ApiService(
             block()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: HttpRequestTimeoutException) {
+            throw ApiException(
+                status = 0,
+                codigo = "NETWORK",
+                message = "El servidor está tardando en responder.\nRevisa tu conexión e inténtalo de nuevo en un momento.",
+            )
         } catch (e: Throwable) {
             throw ApiException(
                 status = 0,
