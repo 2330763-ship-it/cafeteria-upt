@@ -1,11 +1,4 @@
 $schema: https://api.gitbook.com/gitbook-docs.yaml
 site:
   title: Documentación ComedorApp
-  structure:
-    - type: space
-      key: space-3
-      title: Imported content
-      path: imported-content-1
-      default: true
-      content:
-        directory: ./documentation
+  structure: []
