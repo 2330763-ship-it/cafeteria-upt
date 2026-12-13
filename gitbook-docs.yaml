@@ -8,4 +8,4 @@ site:
       path: imported-content-1
       default: true
       content:
-        directory: ./imported-content-1
+        directory: ./documentation
