@@ -2,10 +2,12 @@ package comedorapp.server
 
 import comedorapp.server.auth.ApiException
 import comedorapp.server.auth.JwtConfig
+import comedorapp.server.auth.LoginRateLimiter
 import comedorapp.server.ai.GeminiLlmClient
 import comedorapp.server.ai.LlmClient
 import comedorapp.server.ai.SinConfigurarLlm
 import comedorapp.server.config.AppConfig
+import comedorapp.server.config.Entorno
 import comedorapp.server.db.DatabaseFactory
 import comedorapp.server.db.SeedData
 import comedorapp.server.jobs.launchPedidosJobs
@@ -124,7 +126,17 @@ fun Application.configureCors() {
         allowHeader(HttpHeaders.Authorization)
         allowHeader(HttpHeaders.ContentType)
         allowHeader(HttpHeaders.AccessControlAllowOrigin)
-        anyHost() // Fase 1: abierto para desarrollo; en producción restringir.
+
+        // La app móvil y el panel usan el mismo origen; solo se abren orígenes
+        // adicionales si se configuran explícitamente (CORS_ALLOWED_ORIGINS).
+        val origenes = (System.getenv("CORS_ALLOWED_ORIGINS") ?: "")
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        origenes.forEach { origen ->
+            val host = origen.removePrefix("https://").removePrefix("http://").trimEnd('/')
+            if (host.isNotEmpty()) allowHost(host, schemes = listOf("https", "http"))
+        }
     }
 }
 
@@ -177,6 +189,15 @@ fun Application.configureSecurity(jwtConfig: JwtConfig) {
 fun Application.configureDatabase() {
     val config = DatabaseFactory.dbConfigFromEnv()
     val dbReset = System.getenv("DB_RESET")?.equals("true", ignoreCase = true) == true
+    val produccion = Entorno.esProduccion()
+
+    if (dbReset && produccion) {
+        val mensaje = "DB_RESET=true está prohibido en producción " +
+            "(APP_ENV=production o RAILWAY_ENVIRONMENT detectado). No se borró ninguna tabla."
+        log.error(mensaje)
+        throw IllegalStateException(mensaje)
+    }
+
     try {
         DatabaseFactory.init(config)
         if (dbReset) {
@@ -187,6 +208,7 @@ fun Application.configureDatabase() {
             DatabaseFactory.resetSchema()
         }
         SeedData.insertIfEmpty()
+        aplicarPasswordsDeDemo(produccion)
     } catch (e: Exception) {
         log.error(
             "No se pudo inicializar la base de datos en ${config.host}:${config.port}/${config.database}. " +
@@ -195,10 +217,37 @@ fun Application.configureDatabase() {
         )
         throw RuntimeException(
             "Fallo al inicializar BD (${config.host}:${config.port}/${config.database}). Revisa logs y variables de entorno.",
-            e
+            e,
         )
     }
     log.info("Base de datos inicializada (${config.host}:${config.port}/${config.database})")
+}
+
+/**
+ * Aplica `EMPLEADO_PASSWORD` / `ESTUDIANTE_PASSWORD` a las cuentas demo.
+ * Nunca registra el valor de las contraseñas.
+ */
+private fun Application.aplicarPasswordsDeDemo(produccion: Boolean) {
+    val empleado = System.getenv("EMPLEADO_PASSWORD")
+    val estudiante = System.getenv("ESTUDIANTE_PASSWORD")
+
+    if (produccion && empleado.isNullOrBlank() && estudiante.isNullOrBlank()) {
+        log.warn(
+            "APP_ENV=production sin EMPLEADO_PASSWORD ni ESTUDIANTE_PASSWORD: las cuentas demo " +
+                "conservan la contraseña de desarrollo. Define ambas variables antes de exponer el servicio.",
+        )
+    }
+    if (!empleado.isNullOrBlank() && empleado.length < 6) {
+        log.warn("EMPLEADO_PASSWORD ignorada: debe tener al menos 6 caracteres.")
+    }
+    if (!estudiante.isNullOrBlank() && estudiante.length < 6) {
+        log.warn("ESTUDIANTE_PASSWORD ignorada: debe tener al menos 6 caracteres.")
+    }
+
+    val actualizadas = SeedData.actualizarPasswordsDeDemo(empleado, estudiante)
+    if (actualizadas > 0) {
+        log.info("Contraseñas de cuentas demo actualizadas desde variables de entorno ($actualizadas).")
+    }
 }
 
 fun Application.configureRouting(
@@ -209,6 +258,7 @@ fun Application.configureRouting(
     notificaciones: NotificacionService? = null,
     chatService: ChatService = ChatService(),
     asistenteService: AsistenteService? = null,
+    loginLimiter: LoginRateLimiter = LoginRateLimiter(),
 ) {
     routing {
         get("/") {
@@ -218,7 +268,7 @@ fun Application.configureRouting(
             call.respond(mapOf("status" to "healthy"))
         }
 
-        authRoutes(authService, notificaciones)
+        authRoutes(authService, notificaciones, loginLimiter)
         menuRoutes(menuService)
         configRoutes(config)
         pedidoRoutes(pedidoService, chatService)

@@ -1,6 +1,7 @@
 package comedorapp.server.routes
 
 import comedorapp.server.auth.ApiException
+import comedorapp.server.auth.LoginRateLimiter
 import comedorapp.server.auth.requireAuthUser
 import comedorapp.server.push.NotificacionService
 import comedorapp.server.services.AuthService
@@ -9,7 +10,9 @@ import comedorapp.shared.MensajeResponse
 import comedorapp.shared.RegistrarDispositivoRequest
 import comedorapp.shared.RegistroRequest
 import io.ktor.http.*
+import io.ktor.server.application.*
 import io.ktor.server.auth.*
+import io.ktor.server.plugins.origin
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -17,6 +20,7 @@ import io.ktor.server.routing.*
 fun Route.authRoutes(
     authService: AuthService,
     notificaciones: NotificacionService? = null,
+    loginLimiter: LoginRateLimiter = LoginRateLimiter(),
 ) {
     route("/auth") {
         post("/registro") {
@@ -26,8 +30,19 @@ fun Route.authRoutes(
         }
         post("/login") {
             val req = call.receive<LoginRequest>()
-            val res = authService.login(req)
-            call.respond(res)
+            val correo = req.correo.trim().lowercase()
+            val ip = call.ipDelCliente()
+            loginLimiter.verificarPermitido(correo, ip)
+            try {
+                val res = authService.login(req)
+                loginLimiter.registrarExito(correo)
+                call.respond(res)
+            } catch (e: ApiException) {
+                if (e.status == HttpStatusCode.Unauthorized) {
+                    loginLimiter.registrarFallo(correo, ip)
+                }
+                throw e
+            }
         }
     }
 
@@ -64,4 +79,17 @@ fun Route.authRoutes(
             )
         }
     }
+}
+
+/**
+ * IP del cliente para el límite de intentos. Detrás de un proxy (Railway) se usa
+ * la primera entrada de `X-Forwarded-For`; si no existe, la conexión directa.
+ */
+private fun ApplicationCall.ipDelCliente(): String {
+    val reenviada = request.headers["X-Forwarded-For"]
+        ?.split(',')
+        ?.firstOrNull()
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    return reenviada ?: request.origin.remoteHost
 }

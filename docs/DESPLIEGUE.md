@@ -49,6 +49,10 @@ El puerto lo define Railway con la variable `PORT`; el código escucha en
 | `MYSQLDATABASE` | Nombre de la base de datos. |
 | `MYSQLUSER` | Usuario de MySQL. |
 | `MYSQLPASSWORD` | Contraseña de MySQL. |
+| `APP_ENV` | `development` o `production`. En producción se bloquea `DB_RESET` y se avisa si faltan contraseñas demo. |
+| `EMPLEADO_PASSWORD` | Contraseña de las cuentas demo de empleado; actualiza el hash al arrancar (sin `DB_RESET`). |
+| `ESTUDIANTE_PASSWORD` | Contraseña de las cuentas demo de estudiante; actualiza el hash al arrancar (sin `DB_RESET`). |
+| `CORS_ALLOWED_ORIGINS` | Orígenes extra permitidos por CORS (coma). Vacío = solo mismo origen (app/panel). |
 | `JWT_SECRET` | Secreto usado para firmar y validar los JWT. |
 | `JWT_ISSUER` | Emisor esperado en los JWT. |
 | `JWT_AUDIENCE` | Audiencia esperada en los JWT. |
@@ -68,7 +72,14 @@ Notas:
   valor local; el servidor la lee del entorno.
 - **`DB_RESET` NUNCA debe estar activo en producción.** Si vale `true` (o equivalente),
   el servidor borra y recrea todas las tablas al arrancar. En Railway debe omitirse o
-  quedar en `false`.
+  quedar en `false`. Además, el servidor **se niega a arrancar** si `DB_RESET=true` y
+  detecta `APP_ENV=production` o `RAILWAY_ENVIRONMENT`, para evitar borrar la base desplegada.
+- **Contraseñas demo:** define `EMPLEADO_PASSWORD` y `ESTUDIANTE_PASSWORD` en el servicio.
+  Al arrancar, el servidor actualiza los hashes de las cuentas del seed de forma
+  idempotente y sin `DB_RESET`; nunca imprime las contraseñas. Si `APP_ENV=production`
+  y faltan ambas, el log muestra una advertencia clara.
+- **CORS:** por defecto no se permite ningún origen cruzado (la app móvil y el panel son
+  del mismo origen). Solo define `CORS_ALLOWED_ORIGINS` si agregas un dominio externo.
 - **`FCM_SERVICE_ACCOUNT_JSON`** acepta dos formatos:
   - **Railway/producción:** el **contenido JSON completo** de la cuenta de servicio
     (una sola línea o con saltos de línea; se pega como valor de la variable).

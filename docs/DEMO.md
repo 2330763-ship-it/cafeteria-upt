@@ -3,8 +3,8 @@
 Duración objetivo: 8–10 minutos.
 
 ## Cuentas
-- Estudiante: `alumno1@upt.edu.mx` / `Alumno123!`
-- Empleado: `empleado@upt.edu.mx` / `Empleado123!`
+- Estudiante: `alumno1@upt.edu.mx` / `ver ESTUDIANTE_PASSWORD`
+- Empleado: `empleado@upt.edu.mx` / `ver EMPLEADO_PASSWORD`
 
 ## Flujo sugerido
 1. **Problema y solución** (30s): filas, desconocimiento del menú, pago en efectivo.

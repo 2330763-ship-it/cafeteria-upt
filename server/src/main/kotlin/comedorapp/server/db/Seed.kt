@@ -1,5 +1,6 @@
 package comedorapp.server.db
 
+import comedorapp.server.auth.PasswordService
 import comedorapp.server.db.tables.*
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.ReputacionEstado
@@ -10,20 +11,24 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
 import org.mindrot.jbcrypt.BCrypt
 import java.math.BigDecimal
 
 /**
  * Inserta datos de ejemplo si la base está vacía.
- * Usuarios de prueba (documentados en README):
- * - empleado@upt.edu.mx / Empleado123!
- * - admin@upt.edu.mx    / Empleado123!
- * - alumno1@upt.edu.mx  / Alumno123! (y alumno2..alumno5)
+ * Los correos de las cuentas demo están documentados en README; las contraseñas
+ * se configuran con `EMPLEADO_PASSWORD` y `ESTUDIANTE_PASSWORD` (ver docs).
  */
 object SeedData {
+
+    /** Correos de las cuentas demo; el seed no imprime ni documenta contraseñas. */
+    private val correosEmpleados = listOf("empleado@upt.edu.mx", "admin@upt.edu.mx")
+    private val correosEstudiantes = (1..5).map { "alumno$it@upt.edu.mx" }
 
     fun insertIfEmpty() {
         transaction {
@@ -295,5 +300,35 @@ object SeedData {
                 it[fecha] = now
             }
         }
+    }
+
+    /**
+     * Actualiza, de forma idempotente, el hash de las cuentas demo si se definieron
+     * `EMPLEADO_PASSWORD` / `ESTUDIANTE_PASSWORD`. No imprime ni devuelve las
+     * contraseñas; solo la cantidad de cuentas modificadas.
+     */
+    fun actualizarPasswordsDeDemo(
+        empleadoPassword: String?,
+        estudiantePassword: String?,
+    ): Int = transaction {
+        actualizarPasswords(correosEmpleados, empleadoPassword) +
+            actualizarPasswords(correosEstudiantes, estudiantePassword)
+    }
+
+    private fun actualizarPasswords(correos: List<String>, password: String?): Int {
+        if (password.isNullOrBlank() || password.length < 6) return 0
+        var actualizadas = 0
+        correos.forEach { correo ->
+            val fila = UsuariosTable.selectAll()
+                .where { UsuariosTable.correo eq correo }
+                .singleOrNull() ?: return@forEach
+            val hashActual = fila[UsuariosTable.passwordHash]
+            if (PasswordService.verify(password, hashActual)) return@forEach
+            UsuariosTable.update({ UsuariosTable.id eq fila[UsuariosTable.id] }) {
+                it[UsuariosTable.passwordHash] = PasswordService.hash(password)
+            }
+            actualizadas += 1
+        }
+        return actualizadas
     }
 }

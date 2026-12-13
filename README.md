@@ -85,7 +85,7 @@ Ver `.env.example` para la lista completa.
    adb install -r androidApp\build\outputs\apk\debug\androidApp-debug.apk
    adb shell am start -n mx.edu.upt.comedorapp/.MainActivity
    ```
-6. Inicia sesión con un usuario de prueba (ver tabla de seed). Ej.: `alumno1@upt.edu.mx` / `Alumno123!` (nombre “Ana García”).
+6. Inicia sesión con un usuario de prueba (ver tabla de seed). Ej.: `alumno1@upt.edu.mx` (contraseña según `ESTUDIANTE_PASSWORD`).
 7. Para probar push: en **Cuenta → Notificaciones** deja el interruptor activo, acepta el permiso de Android 13+ y pulsa **Enviar notificación de prueba**. El emulador debe ser una imagen **con Google Play** (no `google_apis`). Requiere `google-services.json` en `androidApp/` y `FCM_SERVICE_ACCOUNT_JSON` configurado en el backend.
 
 Notas:
@@ -101,14 +101,14 @@ Necesitas un emulador **con Google Play** (para FusedLocation) o al menos una im
 ### Ubicación (estudiante → "Ya llegué")
 1. Inicia el backend con `CAFETERIA_LAT`/`CAFETERIA_LNG` apuntando a la cafetería (por defecto `20.0833`, `-98.3667`). Para la prueba puedes usar esas mismas coordenadas.
 2. En el emulador abre **Extended Controls → Location**. Escribe la latitud/longitud de la cafetería y pulsa **Set Location** para simular que estás dentro del radio.
-3. En la app inicia sesión como estudiante (`alumno1@upt.edu.mx` / `Alumno123!`), confirma un pedido y espera a que un empleado lo pase a `EN_PREPARACION` o `LISTO`.
+3. En la app inicia sesión como estudiante (`alumno1@upt.edu.mx`, contraseña según `ESTUDIANTE_PASSWORD`), confirma un pedido y espera a que un empleado lo pase a `EN_PREPARACION` o `LISTO`.
 4. Pulsa **Ya llegué**. Acepta el permiso de ubicación (Android lo pide solo en ese momento).
    - Dentro del radio: verás "Llegada registrada" y el empleado recibirá el push `ESTUDIANTE_LLEGO`.
    - Fuera del radio: cambia la ubicación simulada a un punto lejano y repite; la app mostrará `422` con la distancia aproximada y el radio permitido.
 5. Para probar permiso denegado: en **Ajustes → Apps → ComedorApp → Permisos → Ubicación** elige "No permitir"; la app ofrecerá abrir los ajustes. También prueba con la ubicación del sistema desactivada.
 
 ### Cámara / QR (empleado)
-1. Inicia sesión como empleado (`empleado@upt.edu.mx` / `Empleado123!`). La app abre el modo empleado con pestañas **Pedidos**, **Escáner QR** y **Cuenta**.
+1. Inicia sesión como empleado (`empleado@upt.edu.mx`, contraseña según `EMPLEADO_PASSWORD`). La app abre el modo empleado con pestañas **Pedidos**, **Escáner QR** y **Cuenta**.
 2. Genera un pedido de estudiante y pásalo a `EN_PREPARACION` o `LISTO`; el QR aparece en la pantalla del estudiante.
 3. Para la cámara del emulador abre **Extended Controls → Camera**:
    - **Webcam:** usa la cámara de tu PC y muestra el QR en la pantalla del monitor.
@@ -134,7 +134,7 @@ Compilaci?n Android (debug):
 
 ## Probar el panel web de la cafetería (Fase 8)
 1. Arranca el backend (`./gradlew :server:run` o el fat jar) y abre `http://localhost:8080/panel`.
-2. Inicia sesión con un empleado del seed (`empleado@upt.edu.mx` / `Empleado123!`). Si pruebas con un estudiante, debe mostrarse "Esta área es solo para el personal de la cafetería" y no entrar.
+2. Inicia sesión con un empleado del seed (`empleado@upt.edu.mx`, contraseña según `EMPLEADO_PASSWORD`). Si pruebas con un estudiante, debe mostrarse "Esta área es solo para el personal de la cafetería" y no entrar.
 3. **Pedidos:** crea un pedido desde la app móvil. Debe aparecer en *Pendiente de confirmar* en ≤5 s (polling). Confírmalo desde la app y usa **Marcar listo** en el panel; verifica la cuenta regresiva de recogida, la marca "Ya llegó" y las acciones válidas.
 4. **QR:** al estar *Listo*, pega el código `PED-…` que muestra la app del estudiante en **Validar código QR** y comprueba el mensaje de entregado. Repite con el mismo código: debe indicar que ya fue entregado. Si el navegador soporta `BarcodeDetector`, prueba **Cámara**.
 5. **Chat:** abre 💬 en una tarjeta, envía un mensaje y verifica que llega a la app del estudiante; responde desde la app y comprueba el polling cada 4 s y la insignia de no leídos. En un pedido entregado el chat queda de solo lectura.
@@ -146,13 +146,18 @@ Compilaci?n Android (debug):
 ## Usuarios de prueba (seed)
 | Rol | Correo | Contraseña |
 |---|---|---|
-| Empleado | empleado@upt.edu.mx | Empleado123! |
-| Empleado | admin@upt.edu.mx | Empleado123! |
-| Estudiante | alumno1@upt.edu.mx | Alumno123! |
-| Estudiante | alumno2@upt.edu.mx | Alumno123! |
-| Estudiante | alumno3@upt.edu.mx | Alumno123! |
-| Estudiante | alumno4@upt.edu.mx | Alumno123! |
-| Estudiante | alumno5@upt.edu.mx | Alumno123! |
+| Empleado | empleado@upt.edu.mx | ver `EMPLEADO_PASSWORD` |
+| Empleado | admin@upt.edu.mx | ver `EMPLEADO_PASSWORD` |
+| Estudiante | alumno1@upt.edu.mx | ver `ESTUDIANTE_PASSWORD` |
+| Estudiante | alumno2@upt.edu.mx | ver `ESTUDIANTE_PASSWORD` |
+| Estudiante | alumno3@upt.edu.mx | ver `ESTUDIANTE_PASSWORD` |
+| Estudiante | alumno4@upt.edu.mx | ver `ESTUDIANTE_PASSWORD` |
+| Estudiante | alumno5@upt.edu.mx | ver `ESTUDIANTE_PASSWORD` |
+
+> En desarrollo local, si no defines esas variables, el seed usa contraseñas de
+> ejemplo solo para pruebas. En producción (`APP_ENV=production` o Railway) define
+> `EMPLEADO_PASSWORD` y `ESTUDIANTE_PASSWORD`: el servidor actualiza los hashes al
+> arrancar, sin `DB_RESET` y de forma idempotente.
 
 ## Fase 0 — Checklist manual (Android Studio Panda 4 / entorno)
 

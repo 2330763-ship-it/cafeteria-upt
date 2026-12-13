@@ -29,7 +29,7 @@ Notas: el registro público siempre crea rol `ESTUDIANTE`. Correos duplicados �
 
 ### POST /auth/login
 ```json
-{ "correo": "alumno1@upt.edu.mx", "password": "Alumno123!" }
+{ "correo": "alumno1@upt.edu.mx", "password": "********" }
 ```
 Respuesta `200`: igual que registro (`token` + `usuario`). Credenciales inválidas → `401`.
 
@@ -372,10 +372,10 @@ Se ejecutan cada 30 segundos:
 ## Usuarios de prueba (seed)
 | Rol | Correo | Contraseña |
 |---|---|---|
-| Empleado | empleado@upt.edu.mx | Empleado123! |
-| Empleado | admin@upt.edu.mx | Empleado123! |
-| Estudiante | alumno1@upt.edu.mx | Alumno123! |
-| Estudiante | alumno2@upt.edu.mx | Alumno123! |
-| Estudiante | alumno3@upt.edu.mx | Alumno123! |
-| Estudiante | alumno4@upt.edu.mx | Alumno123! |
-| Estudiante | alumno5@upt.edu.mx | Alumno123! |
+| Empleado | empleado@upt.edu.mx | ver EMPLEADO_PASSWORD |
+| Empleado | admin@upt.edu.mx | ver EMPLEADO_PASSWORD |
+| Estudiante | alumno1@upt.edu.mx | ver ESTUDIANTE_PASSWORD |
+| Estudiante | alumno2@upt.edu.mx | ver ESTUDIANTE_PASSWORD |
+| Estudiante | alumno3@upt.edu.mx | ver ESTUDIANTE_PASSWORD |
+| Estudiante | alumno4@upt.edu.mx | ver ESTUDIANTE_PASSWORD |
+| Estudiante | alumno5@upt.edu.mx | ver ESTUDIANTE_PASSWORD |
