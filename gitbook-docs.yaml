@@ -1,6 +1,6 @@
 $schema: https://api.gitbook.com/gitbook-docs.yaml
 site:
-  title: Upt.edu Docs
+  title: Documentación ComedorApp
   structure:
     - type: space
       key: space-3
