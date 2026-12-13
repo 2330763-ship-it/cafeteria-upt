@@ -2,17 +2,22 @@ package comedorapp.server
 
 import comedorapp.server.auth.ApiException
 import comedorapp.server.auth.JwtConfig
+import comedorapp.server.ai.GeminiLlmClient
+import comedorapp.server.ai.LlmClient
+import comedorapp.server.ai.SinConfigurarLlm
 import comedorapp.server.config.AppConfig
 import comedorapp.server.db.DatabaseFactory
 import comedorapp.server.db.SeedData
 import comedorapp.server.jobs.launchPedidosJobs
 import comedorapp.server.push.FcmService
 import comedorapp.server.push.NotificacionService
+import comedorapp.server.routes.asistenteRoutes
 import comedorapp.server.routes.authRoutes
 import comedorapp.server.routes.configRoutes
 import comedorapp.server.routes.empleadoRoutes
 import comedorapp.server.routes.menuRoutes
 import comedorapp.server.routes.pedidoRoutes
+import comedorapp.server.services.AsistenteService
 import comedorapp.server.services.AuthService
 import comedorapp.server.services.ChatService
 import comedorapp.server.services.MenuService
@@ -71,9 +76,28 @@ fun Application.module() {
     )
     val pedidoService = PedidoService(config, reputacionService, notificaciones)
     val chatService = ChatService(notificaciones)
+    val asistenteService = AsistenteService(
+        llm = construirLlmClient(config, log),
+        menuService = menuService,
+        pedidoService = pedidoService,
+    )
 
-    configureRouting(authService, menuService, pedidoService, config, notificaciones, chatService)
+    configureRouting(authService, menuService, pedidoService, config, notificaciones, chatService, asistenteService)
     launchPedidosJobs(pedidoService)
+}
+
+/**
+ * Sin `LLM_API_KEY` el asistente queda deshabilitado (503) pero el resto del
+ * servidor arranca y funciona normalmente.
+ */
+private fun construirLlmClient(config: AppConfig, logger: org.slf4j.Logger): LlmClient {
+    val llave = config.llmApiKey
+    if (llave.isNullOrBlank()) {
+        logger.warn("LLM_API_KEY no configurada: /asistente/chat responderá 503 hasta definirla.")
+        return SinConfigurarLlm
+    }
+    logger.info("Asistente IA habilitado con modelo ${config.llmModel}.")
+    return GeminiLlmClient(apiKey = llave, model = config.llmModel, logger = logger)
 }
 
 fun Application.configureSerialization() {
@@ -182,6 +206,7 @@ fun Application.configureRouting(
     config: AppConfig = AppConfig.fromEnv(),
     notificaciones: NotificacionService? = null,
     chatService: ChatService = ChatService(),
+    asistenteService: AsistenteService? = null,
 ) {
     routing {
         get("/") {
@@ -196,5 +221,6 @@ fun Application.configureRouting(
         configRoutes(config)
         pedidoRoutes(pedidoService, chatService)
         empleadoRoutes(pedidoService)
+        asistenteService?.let { asistenteRoutes(it) }
     }
 }

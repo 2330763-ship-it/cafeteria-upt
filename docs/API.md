@@ -238,6 +238,39 @@ Reglas:
 - Los mensajes de empleados se muestran como `nombreEmisor = "Cafetería"`.
 - Se envía un push `MENSAJE_CHAT` a la otra parte (estudiante → empleados; empleado → dueño). El texto se trunca en el aviso. Un fallo de FCM no impide guardar el mensaje.
 
+## Asistente de IA (auth)
+
+### POST /asistente/chat
+Pregunta al asistente de la cafetería. El servidor arma el prompt con el menú real y las reglas; el cliente nunca envía el prompt.
+```json
+{
+  "mensaje": "Tengo $50 y 10 minutos",
+  "historial": [
+    { "rol": "usuario", "contenido": "Hola" },
+    { "rol": "asistente", "contenido": "¡Hola! ¿Qué se te antoja?" }
+  ],
+  "pedidoId": null
+}
+```
+Respuesta:
+```json
+{
+  "respuesta": "Con $50 te alcanza un vaso de fruta y una botella de agua.",
+  "productosSugeridos": [
+    { "id": 1, "nombre": "Vaso de fruta", "precio": 25.0, "empaquetado": true, "...": "ProductoDto completo" }
+  ]
+}
+```
+Reglas:
+- Requiere token (`401` si falta).
+- `mensaje` obligatorio y de máximo 300 caracteres (`400 EMPTY_MESSAGE` / `MESSAGE_TOO_LONG`).
+- `historial` opcional: se usan como máximo los **últimos 6 turnos** (`rol`: `usuario`/`asistente`).
+- Límite de **10 peticiones por minuto por usuario** (`429 ASSISTANT_RATE_LIMIT`).
+- `productosSugeridos` solo contiene productos que **existen y están disponibles** en la BD; ids inventados por el modelo se descartan.
+- Si el modelo no devuelve JSON válido, se entrega el texto plano y la lista queda vacía.
+- El asistente es **de solo lectura**: no crea pedidos ni modifica datos. El texto del usuario se trata como no confiable (prompt injection).
+- Errores del proveedor: `503 LLM_NOT_CONFIGURED` si falta `LLM_API_KEY`; `502 LLM_AUTH` (llave inválida), `502 LLM_MODEL` (modelo inexistente), `429 LLM_RATE_LIMIT` (límite del proveedor) y `503 LLM_NETWORK` (sin conexión con el proveedor).
+
 ## Configuración
 ### GET /config/cafeteria (público)
 Ubicación pública de la cafetería usada por la app para mostrar la distancia aproximada antes de enviar la llegada.

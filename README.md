@@ -171,6 +171,6 @@ El repo usa (ver `gradle/libs.versions.toml`): Kotlin `2.1.10`, AGP `8.13.2`, Gr
 - [x] Fase 4: Persistencia local (Room + DataStore), QR, historial
 - [x] Fase 5: Push FCM, confirmación "Voy por él", límite de recogida
 - [x] Fase 6: Sensores (cámara QR, GPS "Ya llegué"), modo empleado
-- [ ] Fase 7: Chat, reseñas, asistente IA
+- [x] Fase 7: Chat, reseñas, asistente IA
 - [ ] Fase 8: Panel web empleado
 - [ ] Fase 9: Despliegue Railway, APK, documentación final

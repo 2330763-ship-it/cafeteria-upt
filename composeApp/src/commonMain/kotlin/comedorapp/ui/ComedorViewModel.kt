@@ -17,6 +17,7 @@ import comedorapp.sensors.QrScanner
 import comedorapp.sensors.Ubicacion
 import comedorapp.sensors.UbicacionResultado
 import comedorapp.shared.CategoriaDto
+import comedorapp.shared.ChatAsistenteTurno
 import comedorapp.shared.ConfigCafeteriaDto
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.Geo
@@ -38,6 +39,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class SessionState { Checking, LoggedOut, LoggedIn }
+
+/** Un mensaje del asistente tal como lo pinta la UI (historial en memoria). */
+data class MensajeAsistente(
+    val texto: String,
+    val esUsuario: Boolean,
+    val productosSugeridos: List<ProductoDto> = emptyList(),
+)
 
 /**
  * Estado observable de la app.
@@ -399,6 +407,10 @@ class ComedorViewModel(
         resenasError = null
         resenaEnviando = false
         resenaMensaje = null
+        asistenteAbierto = false
+        mensajesAsistente = emptyList()
+        asistenteEnviando = false
+        asistenteError = null
         syncMensaje = null
         notificacionesMensaje = null
         explicacionNotificaciones = false
@@ -608,6 +620,85 @@ class ComedorViewModel(
     fun limpiarMensajeResena() {
         resenasError = null
         resenaMensaje = null
+    }
+
+    // ===================== ASISTENTE DE IA =====================
+
+    var asistenteAbierto by mutableStateOf(false)
+        private set
+    var mensajesAsistente by mutableStateOf<List<MensajeAsistente>>(emptyList())
+        private set
+    var asistenteEnviando by mutableStateOf(false)
+        private set
+    var asistenteError by mutableStateOf<String?>(null)
+        private set
+
+    fun abrirAsistente() {
+        asistenteAbierto = true
+        asistenteError = null
+    }
+
+    fun cerrarAsistente() {
+        asistenteAbierto = false
+        asistenteError = null
+    }
+
+    fun limpiarErrorAsistente() { asistenteError = null }
+
+    /**
+     * Envía una pregunta al asistente. El historial vive solo en memoria y se
+     * mandan como máximo los últimos 6 turnos (el servidor vuelve a recortarlos).
+     */
+    fun enviarMensajeAsistente(texto: String) {
+        if (asistenteEnviando) return
+        val limpio = texto.trim()
+        when {
+            limpio.isEmpty() -> {
+                asistenteError = "Escribe tu pregunta."
+                return
+            }
+            limpio.length > 300 -> {
+                asistenteError = "La pregunta no puede superar los 300 caracteres."
+                return
+            }
+        }
+        val historial = mensajesAsistente
+            .takeLast(6)
+            .map {
+                ChatAsistenteTurno(
+                    rol = if (it.esUsuario) "usuario" else "asistente",
+                    contenido = it.texto,
+                )
+            }
+        mensajesAsistente = mensajesAsistente + MensajeAsistente(texto = limpio, esUsuario = true)
+
+        scope.launch {
+            asistenteEnviando = true
+            asistenteError = null
+            try {
+                val respuesta = repository.asistenteChat(limpio, historial)
+                mensajesAsistente = mensajesAsistente + MensajeAsistente(
+                    texto = respuesta.respuesta,
+                    esUsuario = false,
+                    productosSugeridos = respuesta.productosSugeridos,
+                )
+            } catch (e: ApiException) {
+                asistenteError = when {
+                    e.esErrorDeRed -> "Sin conexión. El asistente necesita internet para responder."
+                    e.status == 429 -> "Hiciste muchas preguntas seguidas. Espera un momento."
+                    e.status == 503 -> e.message ?: "El asistente no está disponible por ahora."
+                    else -> e.message ?: "No se pudo obtener respuesta del asistente."
+                }
+            } catch (e: Exception) {
+                asistenteError = "No se pudo obtener respuesta del asistente."
+            } finally {
+                asistenteEnviando = false
+            }
+        }
+    }
+
+    fun agregarSugeridoAlCarrito(producto: ProductoDto) {
+        agregarAlCarrito(producto)
     }
 
     // ===================== PEDIDOS =====================

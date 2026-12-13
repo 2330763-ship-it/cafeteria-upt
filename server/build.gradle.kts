@@ -36,6 +36,10 @@ dependencies {
     implementation(libs.ktor.server.config.yaml)
     implementation(libs.ktor.serialization.kotlinx.json)
 
+    // Ktor client (asistente LLM: Gemini REST)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
+
     // DB
     implementation(libs.exposed.core)
     implementation(libs.exposed.dao)

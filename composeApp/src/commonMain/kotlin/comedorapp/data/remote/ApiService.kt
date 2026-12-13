@@ -5,6 +5,9 @@ import comedorapp.shared.ApiError
 import comedorapp.shared.AuthResponse
 import comedorapp.shared.CambiarEstadoRequest
 import comedorapp.shared.CategoriaDto
+import comedorapp.shared.ChatAsistenteRequest
+import comedorapp.shared.ChatAsistenteResponse
+import comedorapp.shared.ChatAsistenteTurno
 import comedorapp.shared.ConfigCafeteriaDto
 import comedorapp.shared.CrearMensajeRequest
 import comedorapp.shared.CrearPedidoRequest
@@ -91,6 +94,15 @@ class ApiService(
 
     suspend fun crearResena(productoId: Int, req: CrearResenaRequest): ResenasProductoDto = execute(auth = true) {
         client.post(url("/productos/$productoId/resenas")) {
+            aplicarAuth(true)
+            setBody(req)
+        }
+    }
+
+    // ===================== ASISTENTE =====================
+
+    suspend fun asistenteChat(req: ChatAsistenteRequest): ChatAsistenteResponse = execute(auth = true) {
+        client.post(url("/asistente/chat")) {
             aplicarAuth(true)
             setBody(req)
         }

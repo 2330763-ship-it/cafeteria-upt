@@ -18,10 +18,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -58,6 +60,7 @@ fun MenuScreen(
     onProductoClick: (ProductoDto) -> Unit,
     onAgregar: (ProductoDto) -> Unit,
     modifier: Modifier = Modifier,
+    onAbrirAsistente: () -> Unit = {},
 ) {
     val categorias = (vm.categorias as? UiState.Success)?.data.orEmpty()
     val iconoPorCategoria = categorias.associate { it.id to iconoParaCategoria(it.nombre) }
@@ -102,6 +105,7 @@ fun MenuScreen(
             }
         }
 
+        item(key = "asistente") { AsistenteBanner(onAbrirAsistente) }
         item(key = "promociones") { PromocionesSection(vm) }
         item(key = "categorias") { CategoriasSection(vm) }
 
@@ -148,6 +152,37 @@ fun MenuScreen(
                         )
                     }
                 }
+        }
+    }
+}
+
+@Composable
+private fun AsistenteBanner(onAbrir: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Asistente de la cafetería", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "¿No sabes qué pedir? Pregunta por tu presupuesto, tiempo o forma de pago.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = onAbrir) { Text("Preguntar") }
         }
     }
 }

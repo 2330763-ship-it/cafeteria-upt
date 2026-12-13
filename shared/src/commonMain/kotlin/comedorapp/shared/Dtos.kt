@@ -231,14 +231,25 @@ data class RegistrarDispositivoRequest(
 // ===================== ASISTENTE IA =====================
 
 @Serializable
+data class ChatAsistenteTurno(
+    /** "usuario" o "asistente" (el servidor lo traduce al rol del proveedor). */
+    val rol: String,
+    val contenido: String
+)
+
+@Serializable
 data class ChatAsistenteRequest(
     val mensaje: String,
+    /** Turnos previos; el servidor solo usa los últimos 6. */
+    val historial: List<ChatAsistenteTurno> = emptyList(),
     val pedidoId: Int? = null
 )
 
 @Serializable
 data class ChatAsistenteResponse(
-    val respuesta: String
+    val respuesta: String,
+    /** Productos validados contra la base de datos; nunca ids inexistentes o agotados. */
+    val productosSugeridos: List<ProductoDto> = emptyList()
 )
 
 // ===================== CONFIGURACIÓN =====================

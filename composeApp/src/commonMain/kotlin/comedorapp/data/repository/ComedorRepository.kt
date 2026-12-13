@@ -11,6 +11,9 @@ import comedorapp.data.remote.ApiException
 import comedorapp.data.remote.ApiService
 import comedorapp.platform.TokenStore
 import comedorapp.shared.AuthResponse
+import comedorapp.shared.ChatAsistenteRequest
+import comedorapp.shared.ChatAsistenteResponse
+import comedorapp.shared.ChatAsistenteTurno
 import comedorapp.shared.ConfigCafeteriaDto
 import comedorapp.shared.CrearPedidoRequest
 import comedorapp.shared.CrearResenaRequest
@@ -65,6 +68,11 @@ class ComedorRepository(
 
     suspend fun crearResena(productoId: Int, calificacion: Int, comentario: String): ResenasProductoDto =
         api.crearResena(productoId, CrearResenaRequest(calificacion, comentario))
+
+    // ===================== ASISTENTE =====================
+
+    suspend fun asistenteChat(mensaje: String, historial: List<ChatAsistenteTurno>): ChatAsistenteResponse =
+        api.asistenteChat(ChatAsistenteRequest(mensaje = mensaje, historial = historial))
 
     fun observarPedidos(): Flow<List<PedidoDto>> =
         combine(pedidoDao.observarPedidos(), pedidoDao.observarTodosLosItems()) { pedidos, items ->

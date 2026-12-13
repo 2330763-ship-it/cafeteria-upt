@@ -35,6 +35,7 @@ import comedorapp.push.PushRouter
 import comedorapp.shared.ProductoDto
 import comedorapp.models.UiState
 import comedorapp.ui.ComedorViewModel
+import comedorapp.ui.asistente.AsistenteScreen
 import comedorapp.ui.carrito.CarritoScreen
 import comedorapp.ui.chat.ChatPedidoScreen
 import comedorapp.ui.cuenta.CuentaScreen
@@ -96,6 +97,11 @@ fun MainScreen(vm: ComedorViewModel) {
 
     if (vm.chatPedido != null) {
         ChatPedidoScreen(vm = vm, onBack = { vm.cerrarChat() })
+        return
+    }
+
+    if (vm.asistenteAbierto) {
+        AsistenteScreen(vm = vm, onBack = { vm.cerrarAsistente() })
         return
     }
 
@@ -166,6 +172,7 @@ fun MainScreen(vm: ComedorViewModel) {
                         vm = vm,
                         onProductoClick = { productoDetalle = it },
                         onAgregar = { vm.agregarAlCarrito(it) },
+                        onAbrirAsistente = { vm.abrirAsistente() },
                     )
 
                     MainTab.CARRITO -> CarritoScreen(

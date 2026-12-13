@@ -70,6 +70,19 @@ Notas:
     registra un aviso y omite los envíos push. No es un requisito para el backend.
   - No se necesita `FCM_PROJECT_ID`: el `project_id` se lee del propio JSON.
 
+### Asistente de IA (`LLM_*`)
+- **`LLM_API_KEY`**: obligatoria para habilitar `POST /asistente/chat`. Se envía siempre
+  en el encabezado `x-goog-api-key` (nunca en la URL ni en los logs). Si falta o está
+  vacía, el servidor arranca normal y solo ese endpoint responde `503 LLM_NOT_CONFIGURED`.
+- **`LLM_MODEL`**: modelo de Gemini (por defecto `gemini-3.8-flash`). Si el proveedor
+  responde `404`, el log pide revisar esta variable; usa el nombre exacto que acepte la API.
+- **`LLM_PROVIDER`**: proveedor del asistente; hoy `GEMINI`. Se deja como variable de
+  configuración para futuros proveedores.
+- Timeout del cliente: 20 s. Los errores del proveedor se traducen a mensajes claros
+  (`LLM_AUTH`, `LLM_MODEL`, `LLM_RATE_LIMIT`, `LLM_NETWORK`) sin exponer la llave.
+- La llave es un secreto del servicio: no se escribe en el repositorio, ni en
+  `local.properties`, ni en capturas/documentación.
+
 ### FCM: proyecto y archivos por entorno
 - Proyecto Firebase: `test-1d821707`.
 - **Backend:** cuenta de servicio en `server/secrets/` (ignorada por git) y variable
