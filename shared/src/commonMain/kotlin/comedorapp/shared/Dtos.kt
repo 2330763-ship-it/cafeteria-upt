@@ -252,6 +252,27 @@ data class ChatAsistenteResponse(
     val productosSugeridos: List<ProductoDto> = emptyList()
 )
 
+// ===================== RESUMEN DEL PANEL (EMPLEADO) =====================
+
+/** Números del día para el panel web, calculados en America/Mexico_City. */
+@Serializable
+data class ResumenEmpleadoDto(
+    /** Fecha local del resumen (yyyy-MM-dd). */
+    val fecha: String,
+    /** Conteo de pedidos creados hoy, por estado. */
+    val porEstado: Map<String, Int> = emptyMap(),
+    /** Suma de pedidos entregados hoy (pago en efectivo). */
+    val totalEfectivo: Double = 0.0,
+    /** Pedidos con entregadoEn de hoy. */
+    val entregados: Int = 0,
+    /** Pedidos creados hoy que quedaron sin recoger. */
+    val noRecogidos: Int = 0,
+    /** Promedio de minutos entre confirmación y entrega de los entregados hoy. */
+    val promedioConfirmacionAEntregaMinutos: Double? = null,
+    /** Instante UTC del cálculo. */
+    val actualizadoEn: String? = null
+)
+
 // ===================== CONFIGURACIÓN =====================
 
 /** Ubicación de la cafetería para mostrar la distancia antes de enviar la llegada. */

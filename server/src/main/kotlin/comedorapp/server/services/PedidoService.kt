@@ -19,6 +19,7 @@ class PedidoService(
     private val config: AppConfig,
     private val reputacionService: ReputacionService,
     private val notificaciones: PedidoNotificaciones = SinNotificaciones,
+    private val reloj: () -> Instant = { Clock.System.now() },
 ) {
 
     suspend fun crearPedido(usuarioId: Int, req: CrearPedidoRequest): PedidoDto {
@@ -246,15 +247,67 @@ class PedidoService(
 
     // ---- Empleado ----
 
-    suspend fun listarPedidosPorEstado(estado: EstadoPedido?, viewerId: Int = 0): List<PedidoDto> = dbQuery {
-        val query = if (estado != null) {
-            PedidosTable.selectAll().where { PedidosTable.estado eq estado }
-        } else {
+    suspend fun listarPedidosPorEstado(estado: EstadoPedido?, viewerId: Int = 0): List<PedidoDto> =
+        listarPedidosPorEstados(estado?.let { listOf(it) }, viewerId)
+
+    /** Lista pedidos de uno o varios estados; `null` o vacío devuelve todos. */
+    suspend fun listarPedidosPorEstados(estados: List<EstadoPedido>?, viewerId: Int = 0): List<PedidoDto> = dbQuery {
+        val query = if (estados.isNullOrEmpty()) {
             PedidosTable.selectAll()
+        } else {
+            PedidosTable.selectAll().where { PedidosTable.estado inList estados }
         }
         val usuarios = UsuariosTable.selectAll().associate { it[UsuariosTable.id] to it[UsuariosTable.nombre] }
         query.orderBy(PedidosTable.creadoEn, SortOrder.DESC)
             .map { mapPedido(it, usuarios[it[PedidosTable.usuarioId]], viewerId, true) }
+    }
+
+    /**
+     * Números del día para el panel web. "Hoy" se calcula en la zona horaria de
+     * la cafetería (America/Mexico_City), aunque la BD guarde UTC.
+     */
+    suspend fun resumenDelDia(ahora: () -> Instant = reloj): ResumenEmpleadoDto = dbQuery {
+        val zona = TimeZone.of("America/Mexico_City")
+        val instante = ahora()
+        val hoy = instante.toLocalDateTime(zona).date
+        val inicioUtc = hoy.atStartOfDayIn(zona).toLocalDateTime(TimeZone.UTC)
+        val finUtc = hoy.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zona).toLocalDateTime(TimeZone.UTC)
+
+        val pedidosHoy = PedidosTable.selectAll().where {
+            (PedidosTable.creadoEn greaterEq inicioUtc) and (PedidosTable.creadoEn less finUtc)
+        }.toList()
+        val conteos = pedidosHoy.groupingBy { it[PedidosTable.estado] }.eachCount()
+        val porEstado = EstadoPedido.entries.associate { estado ->
+            estado.name to (conteos[estado] ?: 0)
+        }
+
+        val entregadosHoy = PedidosTable.selectAll().where {
+            (PedidosTable.estado eq EstadoPedido.ENTREGADO) and PedidosTable.entregadoEn.isNotNull()
+        }.toList().filter { row ->
+            val entregadoEn = row[PedidosTable.entregadoEn] ?: return@filter false
+            entregadoEn >= inicioUtc && entregadoEn < finUtc
+        }
+
+        val tiempos = entregadosHoy.mapNotNull { row ->
+            val confirmadoEn = row[PedidosTable.confirmadoEn] ?: return@mapNotNull null
+            val entregadoEn = row[PedidosTable.entregadoEn] ?: return@mapNotNull null
+            (entregadoEn.toInstantUtc() - confirmadoEn.toInstantUtc()).inWholeMinutes.toDouble()
+        }
+        val promedio = if (tiempos.isEmpty()) {
+            null
+        } else {
+            (tiempos.average() * 10).roundToInt() / 10.0
+        }
+
+        ResumenEmpleadoDto(
+            fecha = hoy.toString(),
+            porEstado = porEstado,
+            totalEfectivo = entregadosHoy.sumOf { it[PedidosTable.total].toDouble() },
+            entregados = entregadosHoy.size,
+            noRecogidos = porEstado[EstadoPedido.NO_RECOGIDO.name] ?: 0,
+            promedioConfirmacionAEntregaMinutos = promedio,
+            actualizadoEn = instante.toString(),
+        )
     }
 
     suspend fun cambiarEstado(empleadoId: Int, pedidoId: Int, nuevoEstado: EstadoPedido): PedidoDto {

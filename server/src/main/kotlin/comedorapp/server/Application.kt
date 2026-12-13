@@ -13,6 +13,7 @@ import comedorapp.server.push.FcmService
 import comedorapp.server.push.NotificacionService
 import comedorapp.server.routes.asistenteRoutes
 import comedorapp.server.routes.authRoutes
+import comedorapp.server.routes.configurePanel
 import comedorapp.server.routes.configRoutes
 import comedorapp.server.routes.empleadoRoutes
 import comedorapp.server.routes.menuRoutes
@@ -60,6 +61,7 @@ fun Application.module() {
     configureStatusPages()
     configureSecurity(jwtConfig)
     configureDatabase()
+    configurePanel()
 
     val reputacionService = ReputacionService()
     val authService = AuthService(jwtConfig)
