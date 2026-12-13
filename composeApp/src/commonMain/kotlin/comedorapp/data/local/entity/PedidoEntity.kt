@@ -17,4 +17,9 @@ data class PedidoEntity(
     val confirmacionExpiraEn: String? = null,
     val limiteRecogida: String? = null,
     val entregadoEn: String? = null,
+    // Llegada registrada por el servidor (GPS validado). Null si aún no llega.
+    val llegadaLatitud: Double? = null,
+    val llegadaLongitud: Double? = null,
+    val llegadaDistancia: Double? = null,
+    val llegadaFecha: String? = null,
 )

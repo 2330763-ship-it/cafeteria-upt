@@ -162,6 +162,23 @@ class NotificacionServiceTest {
     }
 
     @Test
+    fun `estudiante llego avisa a los empleados una sola vez`() = runBlocking {
+        val ctx = contexto()
+        val pedido = crearPedido(ctx)
+
+        ctx.servicio.enviarEstudianteLlego(pedido)
+        ctx.servicio.enviarEstudianteLlego(pedido)
+
+        val envio = ctx.fake.envios.single()
+        assertEquals(TOKEN_EMPLEADO, envio.token)
+        assertEquals("Estudiante en la cafetería", envio.titulo)
+        assertTrue(envio.cuerpo.contains("Ana García"))
+        assertTrue(envio.cuerpo.contains("ya llegó por el pedido #${pedido.id}"))
+        assertEquals(TipoNotificacion.ESTUDIANTE_LLEGO, envio.datos["tipo"])
+        assertEquals(pedido.id.toString(), envio.datos["pedidoId"])
+    }
+
+    @Test
     fun `pedido listo y recordatorio avisan al estudiante`() = runBlocking {
         val ctx = contexto()
         val pedido = crearPedido(ctx)

@@ -12,11 +12,19 @@ import comedorapp.models.CartItem
 import comedorapp.models.UiState
 import comedorapp.models.esActivo
 import comedorapp.push.PushManager
+import comedorapp.sensors.LocationProvider
+import comedorapp.sensors.QrScanner
+import comedorapp.sensors.Ubicacion
+import comedorapp.sensors.UbicacionResultado
 import comedorapp.shared.CategoriaDto
+import comedorapp.shared.ConfigCafeteriaDto
+import comedorapp.shared.EstadoPedido
+import comedorapp.shared.Geo
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
 import comedorapp.shared.ProductoDto
 import comedorapp.shared.PromocionDto
+import comedorapp.shared.Rol
 import comedorapp.shared.UsuarioDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +47,8 @@ class ComedorViewModel(
     private val repository: ComedorRepository,
     private val prefs: UserPreferences,
     private val pushManager: PushManager,
+    val qrScanner: QrScanner,
+    val locationProvider: LocationProvider,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -47,6 +57,7 @@ class ComedorViewModel(
         private set
     var usuario by mutableStateOf<UsuarioDto?>(null)
         private set
+    val esEmpleado: Boolean get() = usuario?.rol == Rol.EMPLEADO
     var authLoading by mutableStateOf(false)
         private set
     var authError by mutableStateOf<String?>(null)
@@ -97,9 +108,74 @@ class ComedorViewModel(
     var enviandoNotificacionPrueba by mutableStateOf(false)
         private set
 
+    // ===================== LLEGADA / UBICACIÓN =====================
+    var configCafeteria by mutableStateOf<ConfigCafeteriaDto?>(null)
+        private set
+    var miUbicacion by mutableStateOf<Ubicacion?>(null)
+        private set
+    var ubicacionLoading by mutableStateOf(false)
+        private set
+    var llegadaEnviando by mutableStateOf(false)
+        private set
+    var llegadaError by mutableStateOf<String?>(null)
+        private set
+    var llegadaMensaje by mutableStateOf<String?>(null)
+        private set
+    var explicacionUbicacion by mutableStateOf(false)
+        private set
+    var permisoUbicacionBloqueado by mutableStateOf(false)
+        private set
+    var ubicacionPermisoConcedido by mutableStateOf(locationProvider.permisoConcedido())
+        private set
+    private var llegadaPendientePedidoId: Int? = null
+
+    /** Distancia aproximada a la cafetería (solo informativa; el servidor valida). */
+    val distanciaCafeteriaMetros: Double?
+        get() {
+            val config = configCafeteria ?: return null
+            val ubicacion = miUbicacion ?: return null
+            return Geo.distanciaMetros(
+                config.latitud,
+                config.longitud,
+                ubicacion.latitud,
+                ubicacion.longitud,
+            )
+        }
+
+    // ===================== EMPLEADO =====================
+    var empleadoPedidos by mutableStateOf<UiState<List<PedidoDto>>>(UiState.Loading)
+        private set
+    var empleadoFiltro by mutableStateOf(EstadoPedido.EN_PREPARACION)
+        private set
+    var empleadoDetalle by mutableStateOf<PedidoDto?>(null)
+        private set
+    var empleadoAccionLoading by mutableStateOf(false)
+        private set
+    var empleadoError by mutableStateOf<String?>(null)
+        private set
+    var empleadoMensaje by mutableStateOf<String?>(null)
+        private set
+
+    // ===================== ESCÁNER QR =====================
+    var escaneoLoading by mutableStateOf(false)
+        private set
+    var escaneoMensaje by mutableStateOf<String?>(null)
+        private set
+    var escaneoError by mutableStateOf<String?>(null)
+        private set
+    var escaneoPedido by mutableStateOf<PedidoDto?>(null)
+        private set
+    var camaraPermisoConcedido by mutableStateOf(qrScanner.permisoConcedido())
+        private set
+    var explicacionCamara by mutableStateOf(false)
+        private set
+    var permisoCamaraBloqueado by mutableStateOf(false)
+        private set
+
     private var productosJob: Job? = null
     private var pedidosJob: Job? = null
     private var pollingJob: Job? = null
+    private var empleadoPollingJob: Job? = null
     private var datosObservados = false
 
     val carritoTotal: Double get() = carrito.sumOf { it.subtotal }
@@ -209,6 +285,11 @@ class ComedorViewModel(
         val menu = repository.refrescarMenu()
         val ped = repository.refrescarPedidos()
         syncMensaje = listOf(menu, ped).filterIsInstance<SyncResult.SinConexion>().firstOrNull()?.mensaje
+        cargarConfigCafeteria()
+    }
+
+    private suspend fun cargarConfigCafeteria() {
+        runCatching { configCafeteria = repository.configCafeteria() }
     }
 
     // ===================== SESIÓN =====================
@@ -265,6 +346,7 @@ class ComedorViewModel(
 
     private suspend fun cerrarSesionLocal() {
         detenerPollingPedido()
+        detenerPollingEmpleado()
         val tokenFcm = runCatching { pushManager.obtenerToken() }.getOrNull()
             ?: pushManager.token.value
         repository.cerrarSesion(tokenFcm)
@@ -283,6 +365,20 @@ class ComedorViewModel(
         productos = UiState.Loading
         pedidos = UiState.Loading
         pedidoActual = UiState.Loading
+        miUbicacion = null
+        llegadaError = null
+        llegadaMensaje = null
+        explicacionUbicacion = false
+        permisoUbicacionBloqueado = false
+        empleadoPedidos = UiState.Loading
+        empleadoDetalle = null
+        empleadoError = null
+        empleadoMensaje = null
+        escaneoMensaje = null
+        escaneoError = null
+        escaneoPedido = null
+        explicacionCamara = false
+        permisoCamaraBloqueado = false
         session = SessionState.LoggedOut
     }
 
@@ -516,5 +612,314 @@ class ComedorViewModel(
                 creandoPedido = false
             }
         }
+    }
+
+    // ===================== LLEGADA / UBICACIÓN =====================
+
+    /** Revisa los permisos actuales (por si el usuario volvió de los ajustes). */
+    fun actualizarPermisosSensores() {
+        camaraPermisoConcedido = qrScanner.permisoConcedido()
+        ubicacionPermisoConcedido = locationProvider.permisoConcedido()
+    }
+
+    fun marcarLlegue(pedidoId: Int) {
+        if (llegadaEnviando || ubicacionLoading) return
+        scope.launch {
+            llegadaError = null
+            llegadaMensaje = null
+            if (!locationProvider.soportado) {
+                llegadaError = "La ubicación GPS solo está disponible en la app Android."
+                return@launch
+            }
+            if (!locationProvider.permisoConcedido()) {
+                llegadaPendientePedidoId = pedidoId
+                if (prefs.permisoUbicacionSolicitado.first()) {
+                    permisoUbicacionBloqueado = true
+                    llegadaError = "El permiso de ubicación está bloqueado. Actívalo desde los ajustes de Android."
+                } else {
+                    explicacionUbicacion = true
+                }
+                return@launch
+            }
+            enviarLlegadaConUbicacion(pedidoId)
+        }
+    }
+
+    /** El usuario aceptó la explicación breve: se lanza el diálogo del sistema. */
+    fun solicitarPermisoUbicacion() {
+        explicacionUbicacion = false
+        scope.launch { prefs.setPermisoUbicacionSolicitado(true) }
+        locationProvider.solicitarPermiso { _ ->
+            scope.launch {
+                // En Android el usuario puede conceder solo ubicación aproximada;
+                // comprobamos el permiso real en lugar de confiar en el callback.
+                val concedido = locationProvider.permisoConcedido()
+                ubicacionPermisoConcedido = concedido
+                if (concedido) {
+                    permisoUbicacionBloqueado = false
+                    llegadaPendientePedidoId?.let { enviarLlegadaConUbicacion(it) }
+                } else {
+                    permisoUbicacionBloqueado = true
+                    llegadaError = "Sin permiso de ubicación no podemos validar que estás en la cafetería."
+                }
+            }
+        }
+    }
+
+    fun descartarExplicacionUbicacion() {
+        explicacionUbicacion = false
+        llegadaError = "Sin permiso de ubicación no podemos validar que estás en la cafetería."
+    }
+
+    fun abrirAjustesUbicacion() {
+        if (locationProvider.permisoConcedido()) {
+            locationProvider.abrirAjustesUbicacion()
+        } else {
+            locationProvider.abrirAjustes()
+        }
+    }
+
+    private suspend fun enviarLlegadaConUbicacion(pedidoId: Int) {
+        llegadaEnviando = true
+        llegadaError = null
+        try {
+            if (!locationProvider.ubicacionHabilitada()) {
+                llegadaError = "La ubicación del dispositivo está desactivada. Actívala e inténtalo de nuevo."
+                return
+            }
+            ubicacionLoading = true
+            when (val resultado = locationProvider.obtenerUbicacionActual()) {
+                is UbicacionResultado.Ok -> {
+                    miUbicacion = resultado.ubicacion
+                    repository.marcarLlegue(
+                        pedidoId,
+                        resultado.ubicacion.latitud,
+                        resultado.ubicacion.longitud,
+                    )
+                    llegadaMensaje = "Llegada registrada. El empleado ya sabe que estás en la cafetería."
+                    llegadaPendientePedidoId = null
+                }
+
+                is UbicacionResultado.Error -> llegadaError = resultado.mensaje
+            }
+        } catch (e: ApiException) {
+            llegadaError = if (e.esErrorDeRed) {
+                "Necesitas conexión a internet para registrar tu llegada."
+            } else {
+                e.message
+            }
+        } catch (e: Exception) {
+            llegadaError = "No se pudo registrar tu llegada. Inténtalo de nuevo."
+        } finally {
+            ubicacionLoading = false
+            llegadaEnviando = false
+        }
+    }
+
+    fun limpiarMensajeLlegada() {
+        llegadaError = null
+        llegadaMensaje = null
+    }
+
+    // ===================== EMPLEADO =====================
+
+    fun cargarPedidosEmpleado() {
+        scope.launch { refrescarPedidosEmpleado(silencioso = false) }
+    }
+
+    private suspend fun refrescarPedidosEmpleado(silencioso: Boolean) {
+        if (!silencioso && empleadoPedidos !is UiState.Success) {
+            empleadoPedidos = UiState.Loading
+        }
+        try {
+            val lista = repository.pedidosEmpleado(empleadoFiltro)
+            empleadoPedidos = UiState.Success(lista)
+            empleadoError = null
+        } catch (e: ApiException) {
+            val mensaje = if (e.esErrorDeRed) {
+                "Necesitas conexión a internet para ver los pedidos."
+            } else {
+                e.message
+            }
+            if (empleadoPedidos is UiState.Success) {
+                empleadoError = mensaje
+            } else {
+                empleadoPedidos = UiState.Failure(mensaje)
+            }
+        } catch (e: Exception) {
+            val mensaje = "No se pudieron cargar los pedidos."
+            if (empleadoPedidos is UiState.Success) empleadoError = mensaje
+            else empleadoPedidos = UiState.Failure(mensaje)
+        }
+    }
+
+    fun seleccionarFiltroEmpleado(estado: EstadoPedido) {
+        if (empleadoFiltro == estado) return
+        empleadoFiltro = estado
+        empleadoPedidos = UiState.Loading
+        cargarPedidosEmpleado()
+    }
+
+    fun iniciarPollingEmpleado() {
+        if (empleadoPollingJob?.isActive == true) return
+        empleadoPollingJob = scope.launch {
+            refrescarPedidosEmpleado(silencioso = false)
+            while (true) {
+                delay(10_000)
+                refrescarPedidosEmpleado(silencioso = true)
+            }
+        }
+    }
+
+    fun detenerPollingEmpleado() {
+        empleadoPollingJob?.cancel()
+        empleadoPollingJob = null
+    }
+
+    fun seleccionarPedidoEmpleado(pedido: PedidoDto?) {
+        empleadoDetalle = pedido
+    }
+
+    /** Abre el pedido de una notificación push del empleado. */
+    fun abrirPedidoEmpleado(pedidoId: Int) {
+        scope.launch {
+            try {
+                empleadoDetalle = repository.obtenerPedido(pedidoId)
+            } catch (e: ApiException) {
+                empleadoError = if (e.esErrorDeRed) {
+                    "Necesitas conexión a internet para abrir el pedido."
+                } else {
+                    e.message
+                }
+            }
+        }
+    }
+
+    fun cambiarEstadoEmpleado(pedidoId: Int, nuevoEstado: EstadoPedido) {
+        if (empleadoAccionLoading) return
+        scope.launch {
+            empleadoAccionLoading = true
+            empleadoError = null
+            empleadoMensaje = null
+            try {
+                val actualizado = repository.cambiarEstadoEmpleado(pedidoId, nuevoEstado)
+                empleadoDetalle = actualizado
+                empleadoMensaje = mensajeEstado(nuevoEstado)
+                refrescarPedidosEmpleado(silencioso = true)
+            } catch (e: ApiException) {
+                empleadoError = if (e.esErrorDeRed) {
+                    "Necesitas conexión a internet para cambiar el estado del pedido."
+                } else {
+                    e.message
+                }
+            } catch (e: Exception) {
+                empleadoError = "No se pudo actualizar el pedido."
+            } finally {
+                empleadoAccionLoading = false
+            }
+        }
+    }
+
+    fun limpiarMensajeEmpleado() {
+        empleadoError = null
+        empleadoMensaje = null
+    }
+
+    private fun mensajeEstado(estado: EstadoPedido): String = when (estado) {
+        EstadoPedido.EN_PREPARACION -> "Pedido marcado en preparación."
+        EstadoPedido.LISTO -> "Pedido listo para recoger."
+        EstadoPedido.ENTREGADO -> "Pedido entregado."
+        EstadoPedido.NO_RECOGIDO -> "Pedido marcado como no recogido."
+        EstadoPedido.CANCELADO -> "Pedido cancelado."
+        EstadoPedido.PENDIENTE_CONFIRMACION -> "Pedido pendiente de confirmación."
+    }
+
+    // ===================== ESCÁNER QR =====================
+
+    fun solicitarPermisoCamara() {
+        scope.launch {
+            if (qrScanner.permisoConcedido()) {
+                camaraPermisoConcedido = true
+                permisoCamaraBloqueado = false
+                return@launch
+            }
+            if (prefs.permisoCamaraSolicitado.first()) {
+                permisoCamaraBloqueado = true
+                explicacionCamara = false
+            } else {
+                explicacionCamara = true
+            }
+        }
+    }
+
+    /** El usuario aceptó la explicación breve: se lanza el diálogo del sistema. */
+    fun confirmarExplicacionCamara() {
+        explicacionCamara = false
+        scope.launch { prefs.setPermisoCamaraSolicitado(true) }
+        qrScanner.solicitarPermiso { _ ->
+            scope.launch {
+                val concedido = qrScanner.permisoConcedido()
+                camaraPermisoConcedido = concedido
+                permisoCamaraBloqueado = !concedido
+                if (!concedido) {
+                    escaneoError = "Sin permiso de cámara puedes ingresar el código manualmente."
+                }
+            }
+        }
+    }
+
+    fun descartarExplicacionCamara() {
+        explicacionCamara = false
+        escaneoError = "Sin permiso de cámara puedes ingresar el código manualmente."
+    }
+
+    fun abrirAjustesCamara() {
+        qrScanner.abrirAjustes()
+    }
+
+    /** Procesa un código leído por la cámara o escrito a mano. */
+    fun procesarCodigoQr(codigo: String) {
+        val limpio = codigo.trim()
+        if (limpio.isEmpty()) return
+        if (!limpio.startsWith("PED-")) {
+            escaneoPedido = null
+            escaneoMensaje = null
+            escaneoError = "Este código no pertenece a ComedorApp. Debe empezar con PED-."
+            return
+        }
+        if (escaneoLoading) return
+        scope.launch {
+            escaneoLoading = true
+            escaneoError = null
+            escaneoMensaje = null
+            escaneoPedido = null
+            try {
+                val pedido = repository.validarQr(limpio)
+                escaneoPedido = pedido
+                escaneoMensaje = "Pedido #${pedido.id} entregado correctamente."
+                refrescarPedidosEmpleado(silencioso = true)
+            } catch (e: ApiException) {
+                escaneoError = when {
+                    e.esErrorDeRed -> "Necesitas conexión a internet para validar el QR."
+                    e.codigo == "ALREADY_DELIVERED" -> "Ese pedido ya fue entregado."
+                    e.codigo == "QR_NOT_FOUND" -> "No se encontró un pedido con ese código QR."
+                    else -> e.message
+                }
+            } catch (e: Exception) {
+                escaneoError = "No se pudo validar el código QR."
+            } finally {
+                escaneoLoading = false
+            }
+        }
+    }
+
+    fun limpiarResultadoEscaneo() {
+        escaneoMensaje = null
+        escaneoError = null
+        escaneoPedido = null
+    }
+
+    fun errorCamara(mensaje: String) {
+        escaneoError = mensaje
     }
 }

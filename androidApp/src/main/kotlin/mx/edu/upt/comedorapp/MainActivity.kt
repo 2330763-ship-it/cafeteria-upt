@@ -13,12 +13,24 @@ import comedorapp.App
 import comedorapp.push.AndroidPushManager
 import comedorapp.push.PushPermissionCoordinator
 import comedorapp.push.PushRouter
+import comedorapp.sensors.CameraPermissionCoordinator
+import comedorapp.sensors.LocationPermissionCoordinator
 
 class MainActivity : ComponentActivity() {
 
     private val permisoNotificaciones =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
             PushPermissionCoordinator.notificarResultado(concedido)
+        }
+
+    private val permisoCamara =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
+            CameraPermissionCoordinator.notificarResultado(concedido)
+        }
+
+    private val permisoUbicacion =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
+            LocationPermissionCoordinator.notificarResultado(concedido)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,6 +42,14 @@ class MainActivity : ComponentActivity() {
             } else {
                 PushPermissionCoordinator.notificarResultado(true)
             }
+        }
+
+        CameraPermissionCoordinator.registrarLauncher {
+            permisoCamara.launch(Manifest.permission.CAMERA)
+        }
+
+        LocationPermissionCoordinator.registrarLauncher {
+            permisoUbicacion.launch(Manifest.permission.ACCESS_FINE_LOCATION)
         }
 
         // Recupera/refresca el token FCM. Si google-services.json no está configurado,

@@ -82,6 +82,7 @@ object DatabaseFactory {
             PedidosTable,
             PedidoProductosTable,
             NotificacionesEnviadasTable,
+            LlegadasTable,
             IncumplimientosTable,
             ResenasTable,
             MensajesPedidoTable
@@ -99,6 +100,7 @@ object DatabaseFactory {
                 MensajesPedidoTable,
                 ResenasTable,
                 IncumplimientosTable,
+                LlegadasTable,
                 NotificacionesEnviadasTable,
                 PedidoProductosTable,
                 PedidosTable,
@@ -117,6 +119,7 @@ object DatabaseFactory {
                 PedidosTable,
                 PedidoProductosTable,
                 NotificacionesEnviadasTable,
+                LlegadasTable,
                 IncumplimientosTable,
                 ResenasTable,
                 MensajesPedidoTable

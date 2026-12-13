@@ -24,6 +24,9 @@ junit = "4.13.2"
 navigation-compose = "2.8.0-alpha10"
 google-services = "4.6.0"
 firebase-bom = "35.2.0"
+camerax = "1.4.2"
+mlkit-barcode = "17.3.0"
+play-services-location = "21.3.0"
 
 [libraries]
 # Kotlin / Coroutines / Serialization
@@ -82,6 +85,14 @@ datastore-preferences = { module = "androidx.datastore:datastore-preferences-cor
 # Firebase / Push
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+
+# Cámara / QR / Ubicación (solo Android)
+androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkit-barcode" }
+play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
 
 # Server DB
 exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }

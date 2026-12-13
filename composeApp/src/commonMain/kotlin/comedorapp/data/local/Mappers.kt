@@ -8,6 +8,7 @@ import comedorapp.data.local.entity.PromocionEntity
 import comedorapp.data.local.entity.UsuarioEntity
 import comedorapp.shared.CategoriaDto
 import comedorapp.shared.EstadoPedido
+import comedorapp.shared.LlegadaDto
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoProductoDto
 import comedorapp.shared.ProductoDto
@@ -80,6 +81,10 @@ fun PedidoDto.toEntity() = PedidoEntity(
     confirmacionExpiraEn = confirmacionExpiraEn,
     limiteRecogida = limiteRecogida,
     entregadoEn = entregadoEn,
+    llegadaLatitud = llegada?.latitud,
+    llegadaLongitud = llegada?.longitud,
+    llegadaDistancia = llegada?.distanciaMetros,
+    llegadaFecha = llegada?.fecha,
 )
 
 fun PedidoDto.toItemEntities(): List<PedidoProductoEntity> = items.map {
@@ -114,5 +119,15 @@ fun PedidoEntity.toDto(items: List<PedidoProductoEntity>) = PedidoDto(
             precioUnitario = it.precioUnitario,
             tiempoPreparacion = runCatching { TiempoPreparacion.valueOf(it.tiempoPreparacion) }.getOrDefault(TiempoPreparacion.INMEDIATO),
         )
+    },
+    llegada = if (llegadaLatitud != null && llegadaLongitud != null) {
+        LlegadaDto(
+            latitud = llegadaLatitud,
+            longitud = llegadaLongitud,
+            distanciaMetros = llegadaDistancia ?: 0.0,
+            fecha = llegadaFecha,
+        )
+    } else {
+        null
     },
 )

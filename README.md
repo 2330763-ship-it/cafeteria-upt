@@ -44,6 +44,7 @@ Variables principales:
 - `DB_RESET` (solo desarrollo). Si es `true`, borra y recrea todas las tablas en cada arranque y ejecuta seed. **Debe ser `false` o no definirse en producción/Railway.**
 - `JWT_SECRET` (secreto largo y aleatorio)
 - `FCM_SERVICE_ACCOUNT_JSON` (ruta local o contenido JSON de cuenta de servicio Firebase; proyecto `test-1d821707`)
+- `CAFETERIA_LAT`, `CAFETERIA_LNG`, `CAFETERIA_RADIUS_METERS` (ubicación y radio permitido para validar "Ya llegué"; por defecto `20.0833`, `-98.3667`, `150`)
 - `LLM_API_KEY` (API key del proveedor LLM)
 
 Ver `.env.example` para la lista completa.
@@ -93,11 +94,33 @@ Notas:
 - Si usas un dispositivo físico en lugar del emulador, cambia la `API_BASE_URL` de debug por la IP de tu PC en la red local.
 - El plugin de Google Services se aplica solo si existe `androidApp/google-services.json`; sin ese archivo la app compila pero no recibe push.
 
+## Probar los sensores en el emulador (Fase 6)
+
+Necesitas un emulador **con Google Play** (para FusedLocation) o al menos una imagen `google_apis` con servicios de Google actualizados. La cámara del emulador se puede simular sin cámara física.
+
+### Ubicación (estudiante → "Ya llegué")
+1. Inicia el backend con `CAFETERIA_LAT`/`CAFETERIA_LNG` apuntando a la cafetería (por defecto `20.0833`, `-98.3667`). Para la prueba puedes usar esas mismas coordenadas.
+2. En el emulador abre **Extended Controls → Location**. Escribe la latitud/longitud de la cafetería y pulsa **Set Location** para simular que estás dentro del radio.
+3. En la app inicia sesión como estudiante (`alumno1@upt.edu.mx` / `Alumno123!`), confirma un pedido y espera a que un empleado lo pase a `EN_PREPARACION` o `LISTO`.
+4. Pulsa **Ya llegué**. Acepta el permiso de ubicación (Android lo pide solo en ese momento).
+   - Dentro del radio: verás "Llegada registrada" y el empleado recibirá el push `ESTUDIANTE_LLEGO`.
+   - Fuera del radio: cambia la ubicación simulada a un punto lejano y repite; la app mostrará `422` con la distancia aproximada y el radio permitido.
+5. Para probar permiso denegado: en **Ajustes → Apps → ComedorApp → Permisos → Ubicación** elige "No permitir"; la app ofrecerá abrir los ajustes. También prueba con la ubicación del sistema desactivada.
+
+### Cámara / QR (empleado)
+1. Inicia sesión como empleado (`empleado@upt.edu.mx` / `Empleado123!`). La app abre el modo empleado con pestañas **Pedidos**, **Escáner QR** y **Cuenta**.
+2. Genera un pedido de estudiante y pásalo a `EN_PREPARACION` o `LISTO`; el QR aparece en la pantalla del estudiante.
+3. Para la cámara del emulador abre **Extended Controls → Camera**:
+   - **Webcam:** usa la cámara de tu PC y muestra el QR en la pantalla del monitor.
+   - **Virtual scene:** elige un entorno y coloca una imagen del QR en la escena (o usa una segunda ventana con el QR).
+   - Alternativa sin cámara: usa **Código manual** en la app y escribe el `PED-…` que aparece bajo el QR del estudiante.
+4. Escanea o ingresa el código. Resultados esperados: entregado, "ya fue entregado", "no se encontró" o "estado inválido". El permiso de cámara se explica y, si se bloquea, la app ofrece abrir los ajustes; al salir de la pestaña la cámara se libera.
+
 ## Pruebas b?sicas
 ```bash
 ./gradlew :server:test :shared:jvmTest
 ```
-Las pruebas de esquema/seed del servidor usan H2 en memoria (no requieren MySQL). Incluyen `NotificacionServiceTest` (eventos, deduplicación, token inválido y servidor sin credenciales) con un `FcmClient` simulado.
+Las pruebas de esquema/seed del servidor usan H2 en memoria (no requieren MySQL). Incluyen `NotificacionServiceTest` (eventos, deduplicación, token inválido y servidor sin credenciales) con un `FcmClient` simulado, `GeoTest` (distancias Haversine conocidas) y `LlegadaIntegrationTest` (llegada dentro/fuera del radio, estados inválidos, usuario ajeno).
 
 Pruebas de persistencia local (Room KMP, DAOs/mapeo) en JVM desktop:
 ```bash
@@ -147,7 +170,7 @@ El repo usa (ver `gradle/libs.versions.toml`): Kotlin `2.1.10`, AGP `8.13.2`, Gr
 - [x] Fase 3: App móvil base (tema, navegación, login, menú, carrito)
 - [x] Fase 4: Persistencia local (Room + DataStore), QR, historial
 - [x] Fase 5: Push FCM, confirmación "Voy por él", límite de recogida
-- [ ] Fase 6: Sensores (cámara QR, GPS "Ya llegué"), modo empleado
+- [x] Fase 6: Sensores (cámara QR, GPS "Ya llegué"), modo empleado
 - [ ] Fase 7: Chat, reseñas, asistente IA
 - [ ] Fase 8: Panel web empleado
 - [ ] Fase 9: Despliegue Railway, APK, documentación final

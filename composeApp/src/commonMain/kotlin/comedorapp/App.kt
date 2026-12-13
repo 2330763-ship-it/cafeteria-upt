@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.SessionState
 import comedorapp.ui.auth.AuthScreen
+import comedorapp.ui.empleado.EmpleadoMainScreen
 import comedorapp.ui.main.MainScreen
 import comedorapp.ui.theme.ComedorTheme
 import org.koin.compose.KoinContext
@@ -37,8 +39,11 @@ fun App() {
                 SessionState.Checking -> SplashScreen()
                 SessionState.LoggedOut -> AuthScreen(vm)
                 SessionState.LoggedIn -> {
-                    MainScreen(vm)
+                    // Empleados y estudiantes comparten tema y componentes, pero
+                    // cada rol entra a su propio flujo de trabajo.
+                    if (vm.esEmpleado) EmpleadoMainScreen(vm) else MainScreen(vm)
                     ExplicacionPermisoNotificaciones(vm)
+                    ExplicacionPermisoUbicacion(vm)
                 }
             }
         }
@@ -93,6 +98,39 @@ private fun ExplicacionPermisoNotificaciones(vm: ComedorViewModel) {
         },
         dismissButton = {
             TextButton(onClick = { vm.descartarExplicacionNotificaciones() }) {
+                Text("Ahora no")
+            }
+        },
+    )
+}
+
+/**
+ * Explicación breve antes de pedir ACCESS_FINE_LOCATION.
+ *
+ * Solo aparece cuando el estudiante pulsa "Ya llegué": el permiso se pide en
+ * contexto, nunca al arrancar la app.
+ */
+@Composable
+private fun ExplicacionPermisoUbicacion(vm: ComedorViewModel) {
+    if (!vm.explicacionUbicacion) return
+    AlertDialog(
+        onDismissRequest = { vm.descartarExplicacionUbicacion() },
+        icon = { Icon(Icons.Filled.LocationOn, contentDescription = null) },
+        title = { Text("Usa tu ubicación una vez") },
+        text = {
+            Text(
+                "Para confirmar que ya estás en la cafetería leemos tu ubicación " +
+                    "solo en el momento en que pulsas \"Ya llegué\". No te rastreamos " +
+                    "de forma continua ni guardamos tu recorrido.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.solicitarPermisoUbicacion() }) {
+                Text("Permitir")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { vm.descartarExplicacionUbicacion() }) {
                 Text("Ahora no")
             }
         },

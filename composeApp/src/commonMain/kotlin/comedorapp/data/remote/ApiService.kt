@@ -3,8 +3,12 @@ package comedorapp.data.remote
 import comedorapp.platform.TokenStore
 import comedorapp.shared.ApiError
 import comedorapp.shared.AuthResponse
+import comedorapp.shared.CambiarEstadoRequest
 import comedorapp.shared.CategoriaDto
+import comedorapp.shared.ConfigCafeteriaDto
 import comedorapp.shared.CrearPedidoRequest
+import comedorapp.shared.EstadoPedido
+import comedorapp.shared.LlegadaRequest
 import comedorapp.shared.LoginRequest
 import comedorapp.shared.MensajeResponse
 import comedorapp.shared.PedidoDto
@@ -13,6 +17,7 @@ import comedorapp.shared.PromocionDto
 import comedorapp.shared.RegistrarDispositivoRequest
 import comedorapp.shared.RegistroRequest
 import comedorapp.shared.UsuarioDto
+import comedorapp.shared.ValidarQrRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
@@ -20,6 +25,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -92,6 +98,49 @@ class ApiService(
 
     suspend fun cancelarPedido(id: Int): PedidoDto = execute(auth = true) {
         client.post(url("/pedidos/$id/cancelar")) { aplicarAuth(true) }
+    }
+
+    /** Consulta un pedido puntual (se usa al abrir una notificación push del empleado). */
+    suspend fun pedido(id: Int): PedidoDto = execute(auth = true) {
+        client.get(url("/pedidos/$id")) { aplicarAuth(true) }
+    }
+
+    /** Cuerpo con las coordenadas GPS validadas por el servidor al marcar "Ya llegué". */
+    suspend fun marcarLlegue(id: Int, req: LlegadaRequest): PedidoDto = execute(auth = true) {
+        client.post(url("/pedidos/$id/llegue")) {
+            aplicarAuth(true)
+            setBody(req)
+        }
+    }
+
+    // ===================== EMPLEADO =====================
+
+    suspend fun pedidosEmpleado(estado: EstadoPedido?): List<PedidoDto> = execute(auth = true) {
+        client.get(url("/empleado/pedidos")) {
+            aplicarAuth(true)
+            estado?.let { parameter("estado", it.name) }
+        }
+    }
+
+    suspend fun cambiarEstadoEmpleado(id: Int, estado: EstadoPedido): PedidoDto = execute(auth = true) {
+        client.patch(url("/empleado/pedidos/$id/estado")) {
+            aplicarAuth(true)
+            setBody(CambiarEstadoRequest(estado))
+        }
+    }
+
+    suspend fun validarQr(codigoQr: String): PedidoDto = execute(auth = true) {
+        client.post(url("/empleado/pedidos/validar-qr")) {
+            aplicarAuth(true)
+            setBody(ValidarQrRequest(codigoQr))
+        }
+    }
+
+    // ===================== CONFIGURACIÓN =====================
+
+    /** Ubicación pública de la cafetería para calcular la distancia aproximada. */
+    suspend fun configCafeteria(): ConfigCafeteriaDto = execute(auth = false) {
+        client.get(url("/config/cafeteria"))
     }
 
     // ===================== DISPOSITIVOS / PUSH =====================

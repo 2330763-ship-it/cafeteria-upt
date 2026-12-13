@@ -1,4 +1,4 @@
-# API - ComedorApp (Fase 5)
+# API - ComedorApp (Fase 6)
 
 Base URL (local): `http://localhost:8080`  
 Base URL (producción): URL del servicio en Railway.
@@ -63,6 +63,7 @@ El backend envía notificaciones FCM (HTTP v1) con un payload de datos:
 |---|---|---|---|
 | Pedido creado (`PENDIENTE_CONFIRMACION`) | Estudiante | `PEDIDO_CREADO` | ¿Vas por él? Confirma en 5 minutos |
 | Pedido confirmado | Empleados | `PEDIDO_CONFIRMADO` | Nuevo pedido #N |
+| Estudiante marca "Ya llegué" | Empleados | `ESTUDIANTE_LLEGO` | Estudiante en la cafetería |
 | Pedido `LISTO` | Estudiante | `PEDIDO_LISTO` | Tu pedido está listo |
 | Faltan ≤5 min para el límite de recogida | Estudiante | `RECORDATORIO_RECOGIDA` | Te quedan 5 min para recoger |
 | Pedido `NO_RECOGIDO` | Estudiante | `PEDIDO_NO_RECOGIDO` | Pedido no recogido (incluye efecto en reputación) |
@@ -152,6 +153,7 @@ Cada `PedidoDto` incluye:
 - `creadoEn`, `confirmadoEn`, `confirmacionExpiraEn`, `limiteRecogida`, `entregadoEn` y `horaRecogida` como ISO-8601 UTC con `Z`.
 - `confirmacionExpiraEn = creadoEn + CONFIRMACION_MINUTOS` (lo calcula el servidor).
 - `limiteRecogida = momento en que pasa a LISTO + LIMITE_RECOGIDA_MINUTOS`.
+- `llegada`: objeto `LlegadaDto` (`latitud`, `longitud`, `distanciaMetros`, `fecha`) o `null` si el estudiante aún no marca "Ya llegué".
 
 ### GET /pedidos/{id}
 Detalle de pedido. El estudiante solo puede ver los suyos; el empleado puede ver cualquiera.
@@ -168,7 +170,24 @@ Confirma "Voy por él".
 Cancela pedido del dueño (solo `PENDIENTE_CONFIRMACION` o `EN_PREPARACION`). Devuelve stock.
 
 ### POST /pedidos/{id}/llegue
-Marca intención de llegada (solo dueño, pedido `LISTO`). La validación GPS real se implementa en Fase 6.
+Registra la llegada del estudiante a la cafetería. **La validación GPS ocurre en el servidor**; el cliente nunca decide si está dentro del radio.
+```json
+{ "latitud": 20.0831, "longitud": -98.3665 }
+```
+Reglas:
+- Solo el **dueño** del pedido; otro usuario recibe `403`.
+- Solo si el pedido está `EN_PREPARACION` o `LISTO`; otro estado → `409`.
+- El servidor calcula la distancia Haversine contra `CAFETERIA_LAT`/`CAFETERIA_LNG`. Si supera `CAFETERIA_RADIUS_METERS`, responde `422` con `codigo: "FUERA_DE_RANGO"` y un mensaje aproximado: `"Aún estás a N m de la cafetería (el radio permitido es de M m)."`.
+- Es **idempotente** por pedido: si ya existe una llegada, devuelve la misma sin duplicar ni reenviar push.
+- Al registrar la primera llegada, guarda la fila en `llegadas` y envía a los empleados el push `ESTUDIANTE_LLEGO` ("Ana García ya llegó por el pedido #N").
+- Respuesta `200`: `PedidoDto` actualizado con `llegada`.
+
+## Configuración
+### GET /config/cafeteria (público)
+Ubicación pública de la cafetería usada por la app para mostrar la distancia aproximada antes de enviar la llegada.
+```json
+{ "latitud": 20.0833, "longitud": -98.3667, "radioMetros": 150 }
+```
 
 ## Empleado (auth EMPLEADO)
 
@@ -222,9 +241,10 @@ Se ejecutan cada 30 segundos:
 ## Códigos de error comunes
 - `400` validación / datos inválidos
 - `401` no autenticado / token inválido
-- `403` sin permisos / reputación restringida
+- `403` sin permisos / reputación restringida / pedido de otro usuario
 - `404` recurso no encontrado
 - `409` conflicto de estado (transición inválida, confirmación expirada, QR ya usado, correo duplicado)
+- `422` llegada fuera del radio permitido (`FUERA_DE_RANGO`)
 - `500` error interno
 
 ## Usuarios de prueba (seed)

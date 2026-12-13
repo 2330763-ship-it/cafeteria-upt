@@ -26,6 +26,7 @@ object TipoNotificacion {
     const val RECORDATORIO_RECOGIDA = "RECORDATORIO_RECOGIDA"
     const val PEDIDO_NO_RECOGIDO = "PEDIDO_NO_RECOGIDO"
     const val PEDIDO_CANCELADO = "PEDIDO_CANCELADO"
+    const val ESTUDIANTE_LLEGO = "ESTUDIANTE_LLEGO"
     const val PRUEBA = "PRUEBA"
 }
 
@@ -41,6 +42,7 @@ interface PedidoNotificaciones {
     fun recordatorioRecogida(pedido: PedidoDto)
     fun pedidoNoRecogido(pedido: PedidoDto, estadoReputacion: ReputacionEstado)
     fun canceladoSinConfirmar(pedido: PedidoDto, estadoReputacion: ReputacionEstado)
+    fun estudianteLlego(pedido: PedidoDto)
 }
 
 object SinNotificaciones : PedidoNotificaciones {
@@ -50,6 +52,7 @@ object SinNotificaciones : PedidoNotificaciones {
     override fun recordatorioRecogida(pedido: PedidoDto) = Unit
     override fun pedidoNoRecogido(pedido: PedidoDto, estadoReputacion: ReputacionEstado) = Unit
     override fun canceladoSinConfirmar(pedido: PedidoDto, estadoReputacion: ReputacionEstado) = Unit
+    override fun estudianteLlego(pedido: PedidoDto) = Unit
 }
 
 class NotificacionService(
@@ -71,6 +74,8 @@ class NotificacionService(
 
     override fun canceladoSinConfirmar(pedido: PedidoDto, estadoReputacion: ReputacionEstado) =
         lanzar { enviarCanceladoSinConfirmar(pedido, estadoReputacion) }
+
+    override fun estudianteLlego(pedido: PedidoDto) = lanzar { enviarEstudianteLlego(pedido) }
 
     // ===================== Envíos (suspend para pruebas deterministas) =====================
 
@@ -141,6 +146,19 @@ class NotificacionService(
                 "Tu reputación quedó en ${etiquetaReputacion(estadoReputacion)}.",
             datos = datosPedido(pedido, TipoNotificacion.PEDIDO_CANCELADO) +
                 ("reputacion" to estadoReputacion.name),
+        )
+    }
+
+    /** Avisa a los empleados que el estudiante ya está en la cafetería. */
+    suspend fun enviarEstudianteLlego(pedido: PedidoDto) {
+        if (!puedeEnviar(TipoNotificacion.ESTUDIANTE_LLEGO)) return
+        if (!marcarSiNueva(pedido.id, TipoNotificacion.ESTUDIANTE_LLEGO)) return
+        val nombre = pedido.nombreUsuario?.takeIf { it.isNotBlank() } ?: "Un estudiante"
+        enviarATokens(
+            tokens = tokensDeEmpleados(),
+            titulo = "Estudiante en la cafetería",
+            cuerpo = "$nombre ya llegó por el pedido #${pedido.id}",
+            datos = datosPedido(pedido, TipoNotificacion.ESTUDIANTE_LLEGO),
         )
     }
 

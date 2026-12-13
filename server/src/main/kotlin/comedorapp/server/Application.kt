@@ -9,6 +9,7 @@ import comedorapp.server.jobs.launchPedidosJobs
 import comedorapp.server.push.FcmService
 import comedorapp.server.push.NotificacionService
 import comedorapp.server.routes.authRoutes
+import comedorapp.server.routes.configRoutes
 import comedorapp.server.routes.empleadoRoutes
 import comedorapp.server.routes.menuRoutes
 import comedorapp.server.routes.pedidoRoutes
@@ -69,7 +70,7 @@ fun Application.module() {
     )
     val pedidoService = PedidoService(config, reputacionService, notificaciones)
 
-    configureRouting(authService, menuService, pedidoService, notificaciones)
+    configureRouting(authService, menuService, pedidoService, config, notificaciones)
     launchPedidosJobs(pedidoService)
 }
 
@@ -176,6 +177,7 @@ fun Application.configureRouting(
     authService: AuthService,
     menuService: MenuService,
     pedidoService: PedidoService,
+    config: AppConfig = AppConfig.fromEnv(),
     notificaciones: NotificacionService? = null,
 ) {
     routing {
@@ -188,6 +190,7 @@ fun Application.configureRouting(
 
         authRoutes(authService, notificaciones)
         menuRoutes(menuService)
+        configRoutes(config)
         pedidoRoutes(pedidoService)
         empleadoRoutes(pedidoService)
     }

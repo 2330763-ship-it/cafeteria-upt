@@ -11,7 +11,10 @@ import comedorapp.data.remote.ApiException
 import comedorapp.data.remote.ApiService
 import comedorapp.platform.TokenStore
 import comedorapp.shared.AuthResponse
+import comedorapp.shared.ConfigCafeteriaDto
 import comedorapp.shared.CrearPedidoRequest
+import comedorapp.shared.EstadoPedido
+import comedorapp.shared.LlegadaRequest
 import comedorapp.shared.LoginRequest
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
@@ -145,6 +148,26 @@ class ComedorRepository(
         refrescarPedidos()
         return pedido
     }
+
+    /** Llegada del estudiante: el servidor valida dueño, estado y radio GPS. */
+    suspend fun marcarLlegue(id: Int, latitud: Double, longitud: Double): PedidoDto {
+        val pedido = api.marcarLlegue(id, LlegadaRequest(latitud = latitud, longitud = longitud))
+        refrescarPedidos()
+        return pedido
+    }
+
+    suspend fun obtenerPedido(id: Int): PedidoDto = api.pedido(id)
+
+    suspend fun configCafeteria(): ConfigCafeteriaDto = api.configCafeteria()
+
+    // ===================== EMPLEADO =====================
+
+    suspend fun pedidosEmpleado(estado: EstadoPedido?): List<PedidoDto> = api.pedidosEmpleado(estado)
+
+    suspend fun cambiarEstadoEmpleado(id: Int, estado: EstadoPedido): PedidoDto =
+        api.cambiarEstadoEmpleado(id, estado)
+
+    suspend fun validarQr(codigoQr: String): PedidoDto = api.validarQr(codigoQr)
 
     // ===================== DISPOSITIVOS / PUSH =====================
 

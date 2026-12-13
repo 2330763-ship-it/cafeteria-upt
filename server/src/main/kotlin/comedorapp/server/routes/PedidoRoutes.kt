@@ -3,6 +3,7 @@ package comedorapp.server.routes
 import comedorapp.server.auth.requireAuthUser
 import comedorapp.server.services.PedidoService
 import comedorapp.shared.CrearPedidoRequest
+import comedorapp.shared.LlegadaRequest
 import io.ktor.http.*
 import io.ktor.server.auth.*
 import io.ktor.server.request.*
@@ -49,7 +50,8 @@ fun Route.pedidoRoutes(pedidoService: PedidoService) {
                 val user = call.requireAuthUser()
                 val id = call.parameters["id"]?.toIntOrNull()
                     ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "ID inválido"))
-                call.respond(pedidoService.marcarLlegue(user.id, id))
+                val req = call.receive<LlegadaRequest>()
+                call.respond(pedidoService.marcarLlegue(user.id, id, req))
             }
         }
     }

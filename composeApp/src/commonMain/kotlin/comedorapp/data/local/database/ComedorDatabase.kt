@@ -23,7 +23,7 @@ import comedorapp.data.local.entity.UsuarioEntity
         PedidoEntity::class,
         PedidoProductoEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @ConstructedBy(ComedorDatabaseConstructor::class)

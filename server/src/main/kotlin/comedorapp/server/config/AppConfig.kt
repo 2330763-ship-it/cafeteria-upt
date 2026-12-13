@@ -8,6 +8,12 @@ data class AppConfig(
     val jwtRealm: String,
     val confirmacionMinutos: Int,
     val limiteRecogidaMinutos: Int,
+    /** Latitud de la cafetería usada para validar "Ya llegué". */
+    val cafeteriaLat: Double = 20.0833,
+    /** Longitud de la cafetería usada para validar "Ya llegué". */
+    val cafeteriaLng: Double = -98.3667,
+    /** Radio permitido en metros alrededor de la cafetería. */
+    val cafeteriaRadiusMeters: Double = 150.0,
 ) {
     companion object {
         fun fromEnv(): AppConfig = AppConfig(
@@ -17,6 +23,9 @@ data class AppConfig(
             jwtRealm = System.getenv("JWT_REALM") ?: "comedorapp",
             confirmacionMinutos = System.getenv("CONFIRMACION_MINUTOS")?.toIntOrNull() ?: 5,
             limiteRecogidaMinutos = System.getenv("LIMITE_RECOGIDA_MINUTOS")?.toIntOrNull() ?: 30,
+            cafeteriaLat = System.getenv("CAFETERIA_LAT")?.toDoubleOrNull() ?: 20.0833,
+            cafeteriaLng = System.getenv("CAFETERIA_LNG")?.toDoubleOrNull() ?: -98.3667,
+            cafeteriaRadiusMeters = System.getenv("CAFETERIA_RADIUS_METERS")?.toDoubleOrNull() ?: 150.0,
         )
     }
 }

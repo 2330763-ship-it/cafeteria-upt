@@ -17,6 +17,10 @@ class UserPreferences(private val dataStore: DataStore<Preferences>) {
     val ultimaCategoria: Flow<Int?> = dataStore.data.map { it[KEY_ULTIMA_CATEGORIA] }
     val permisoNotificacionesSolicitado: Flow<Boolean> =
         dataStore.data.map { it[KEY_PERMISO_NOTIFICACIONES_SOLICITADO] ?: false }
+    val permisoUbicacionSolicitado: Flow<Boolean> =
+        dataStore.data.map { it[KEY_PERMISO_UBICACION_SOLICITADO] ?: false }
+    val permisoCamaraSolicitado: Flow<Boolean> =
+        dataStore.data.map { it[KEY_PERMISO_CAMARA_SOLICITADO] ?: false }
     val token: Flow<String?> = dataStore.data.map { prefs ->
         prefs[KEY_TOKEN]?.let { TokenCipher.decrypt(it) }
     }
@@ -49,6 +53,14 @@ class UserPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_PERMISO_NOTIFICACIONES_SOLICITADO] = value }
     }
 
+    suspend fun setPermisoUbicacionSolicitado(value: Boolean) {
+        dataStore.edit { it[KEY_PERMISO_UBICACION_SOLICITADO] = value }
+    }
+
+    suspend fun setPermisoCamaraSolicitado(value: Boolean) {
+        dataStore.edit { it[KEY_PERMISO_CAMARA_SOLICITADO] = value }
+    }
+
     suspend fun setUltimaCategoria(categoriaId: Int?) {
         dataStore.edit {
             if (categoriaId == null) it.remove(KEY_ULTIMA_CATEGORIA) else it[KEY_ULTIMA_CATEGORIA] = categoriaId
@@ -69,6 +81,8 @@ class UserPreferences(private val dataStore: DataStore<Preferences>) {
         private val KEY_USUARIO_LOGUEADO = booleanPreferencesKey("usuario_logueado")
         private val KEY_NOTIFICACIONES = booleanPreferencesKey("notificaciones_activas")
         private val KEY_PERMISO_NOTIFICACIONES_SOLICITADO = booleanPreferencesKey("permiso_notificaciones_solicitado")
+        private val KEY_PERMISO_UBICACION_SOLICITADO = booleanPreferencesKey("permiso_ubicacion_solicitado")
+        private val KEY_PERMISO_CAMARA_SOLICITADO = booleanPreferencesKey("permiso_camara_solicitado")
         private val KEY_ULTIMA_CATEGORIA = intPreferencesKey("ultima_categoria")
     }
 }

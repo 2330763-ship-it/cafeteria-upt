@@ -13,6 +13,7 @@ import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.math.BigDecimal
 import java.util.UUID
+import kotlin.math.roundToInt
 
 class PedidoService(
     private val config: AppConfig,
@@ -181,18 +182,66 @@ class PedidoService(
         obtenerPedidoRow(pedidoId, nombre)
     }
 
-    suspend fun marcarLlegue(usuarioId: Int, pedidoId: Int): PedidoDto = dbQuery {
-        val row = PedidosTable.selectAll().where { PedidosTable.id eq pedidoId }.singleOrNull()
-            ?: throw ApiException(HttpStatusCode.NotFound, "Pedido no encontrado", "ORDER_NOT_FOUND")
-        if (row[PedidosTable.usuarioId] != usuarioId) {
-            throw ApiException(HttpStatusCode.Forbidden, "No puedes modificar este pedido", "FORBIDDEN")
+    suspend fun marcarLlegue(usuarioId: Int, pedidoId: Int, req: LlegadaRequest): PedidoDto {
+        if (req.latitud !in -90.0..90.0 || req.longitud !in -180.0..180.0) {
+            throw ApiException(HttpStatusCode.BadRequest, "Coordenadas inválidas", "VALIDATION_ERROR")
         }
-        if (row[PedidosTable.estado] != EstadoPedido.LISTO) {
-            throw ApiException(HttpStatusCode.Conflict, "Solo puedes marcar 'Ya llegué' cuando el pedido esté LISTO", "INVALID_STATE")
+
+        val ahora = ahoraUtc()
+        val (pedido, esNueva) = dbQuery {
+            val row = PedidosTable.selectAll().where { PedidosTable.id eq pedidoId }.singleOrNull()
+                ?: throw ApiException(HttpStatusCode.NotFound, "Pedido no encontrado", "ORDER_NOT_FOUND")
+            if (row[PedidosTable.usuarioId] != usuarioId) {
+                throw ApiException(HttpStatusCode.Forbidden, "No puedes modificar este pedido", "FORBIDDEN")
+            }
+            val estado = row[PedidosTable.estado]
+            if (estado != EstadoPedido.EN_PREPARACION && estado != EstadoPedido.LISTO) {
+                throw ApiException(
+                    HttpStatusCode.Conflict,
+                    "Solo puedes marcar 'Ya llegué' cuando el pedido esté en preparación o listo",
+                    "INVALID_STATE",
+                )
+            }
+
+            val yaExiste = LlegadasTable.selectAll()
+                .where { LlegadasTable.pedidoId eq pedidoId }
+                .any()
+            var nueva = false
+            if (!yaExiste) {
+                // El servidor nunca confía en la validación del cliente: recalcula la distancia.
+                val distancia = Geo.distanciaMetros(
+                    config.cafeteriaLat,
+                    config.cafeteriaLng,
+                    req.latitud,
+                    req.longitud,
+                )
+                if (distancia > config.cafeteriaRadiusMeters) {
+                    val distanciaAprox = distancia.roundToInt()
+                    val radioAprox = config.cafeteriaRadiusMeters.roundToInt()
+                    throw ApiException(
+                        HttpStatusCode.UnprocessableEntity,
+                        "Aún estás a $distanciaAprox m de la cafetería (el radio permitido es de $radioAprox m).",
+                        "FUERA_DE_RANGO",
+                    )
+                }
+                LlegadasTable.insert {
+                    it[LlegadasTable.pedidoId] = pedidoId
+                    it[latitud] = req.latitud
+                    it[longitud] = req.longitud
+                    it[LlegadasTable.distancia] = distancia
+                    it[fecha] = ahora
+                }
+                nueva = true
+            }
+
+            val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
+                .singleOrNull()?.get(UsuariosTable.nombre)
+            obtenerPedidoRow(pedidoId, nombre) to nueva
         }
-        // La validación GPS real se implementa en fase 6. Aquí solo registramos la intención.
-        val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }.singleOrNull()?.get(UsuariosTable.nombre)
-        obtenerPedidoRow(pedidoId, nombre)
+
+        // El servicio deduplica por pedido/tipo en notificaciones_enviadas.
+        if (esNueva) notificaciones.estudianteLlego(pedido)
+        return pedido
     }
 
     // ---- Empleado ----
@@ -439,6 +488,17 @@ class PedidoService(
                     tiempoPreparacion = it[ProductosTable.tiempoPreparacion],
                 )
             }
+        val llegada = LlegadasTable.selectAll()
+            .where { LlegadasTable.pedidoId eq pedidoId }
+            .singleOrNull()
+            ?.let {
+                LlegadaDto(
+                    latitud = it[LlegadasTable.latitud],
+                    longitud = it[LlegadasTable.longitud],
+                    distanciaMetros = it[LlegadasTable.distancia],
+                    fecha = it[LlegadasTable.fecha].toUtcIsoString(),
+                )
+            }
         val creado = row[PedidosTable.creadoEn]
         val confirmacionExpira = creado.toInstantUtc()
             .plus(config.confirmacionMinutos, DateTimeUnit.MINUTE, TimeZone.UTC)
@@ -456,6 +516,7 @@ class PedidoService(
             limiteRecogida = row[PedidosTable.limiteRecogida]?.toUtcIsoString(),
             entregadoEn = row[PedidosTable.entregadoEn]?.toUtcIsoString(),
             items = items,
+            llegada = llegada,
         )
     }
 }

@@ -114,6 +114,23 @@ data class PedidoProductoDto(
     val tiempoPreparacion: TiempoPreparacion = TiempoPreparacion.INMEDIATO
 )
 
+/** Cuerpo de `POST /pedidos/{id}/llegue`: coordenadas del estudiante. */
+@Serializable
+data class LlegadaRequest(
+    val latitud: Double,
+    val longitud: Double
+)
+
+/** Llegada registrada por el servidor al validar la distancia a la cafetería. */
+@Serializable
+data class LlegadaDto(
+    val latitud: Double,
+    val longitud: Double,
+    val distanciaMetros: Double,
+    /** Instante UTC en ISO-8601 con sufijo `Z`. */
+    val fecha: String? = null
+)
+
 @Serializable
 data class PedidoDto(
     val id: Int,
@@ -136,7 +153,9 @@ data class PedidoDto(
     val limiteRecogida: String? = null,
     /** Instante UTC en ISO-8601 con sufijo `Z`. */
     val entregadoEn: String? = null,
-    val items: List<PedidoProductoDto> = emptyList()
+    val items: List<PedidoProductoDto> = emptyList(),
+    /** Llegada del estudiante a la cafetería (GPS validado por el servidor). */
+    val llegada: LlegadaDto? = null
 )
 
 @Serializable
@@ -204,6 +223,16 @@ data class ChatAsistenteRequest(
 @Serializable
 data class ChatAsistenteResponse(
     val respuesta: String
+)
+
+// ===================== CONFIGURACIÓN =====================
+
+/** Ubicación de la cafetería para mostrar la distancia antes de enviar la llegada. */
+@Serializable
+data class ConfigCafeteriaDto(
+    val latitud: Double,
+    val longitud: Double,
+    val radioMetros: Double
 )
 
 // ===================== RESPUESTAS GENÉRICAS =====================

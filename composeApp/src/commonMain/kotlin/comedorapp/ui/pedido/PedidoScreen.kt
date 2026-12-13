@@ -17,10 +17,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -62,6 +66,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /** Seguimiento del pedido activo: estado, QR, línea de tiempo y acciones. */
 @Composable
@@ -73,6 +78,10 @@ fun PedidoScreen(
     DisposableEffect(Unit) {
         vm.iniciarPollingPedido()
         onDispose { vm.detenerPollingPedido() }
+    }
+    LaunchedEffect(Unit) {
+        vm.actualizarPermisosSensores()
+        vm.limpiarMensajeLlegada()
     }
 
     when (val estado = vm.pedidoActual) {
@@ -228,6 +237,8 @@ private fun PedidoActivo(
             Text("Estamos preparando tu pedido. Te avisaremos cuando esté listo.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
+        LlegadaEstudianteCard(pedido = pedido, vm = vm)
+
         // QR generado en la app
         pedido.codigoQr?.let { codigo ->
             if (pedido.estado.esMostrarQr()) {
@@ -278,6 +289,138 @@ private fun PedidoActivo(
                 ) { Text(if (vm.pedidoAccionLoading) "Cancelando..." else "Cancelar pedido") }
             }
             else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun LlegadaEstudianteCard(pedido: PedidoDto, vm: ComedorViewModel) {
+    val llegada = pedido.llegada
+    val permiteLlegada = pedido.estado == EstadoPedido.EN_PREPARACION ||
+        pedido.estado == EstadoPedido.LISTO
+    if (llegada == null && !permiteLlegada) return
+
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.LocationOn,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("¿Ya estás en la cafetería?", style = MaterialTheme.typography.titleMedium)
+            }
+
+            if (llegada != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Llegada registrada",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "El empleado ya sabe que estás aquí.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                text = "A ${llegada.distanciaMetros.roundToInt()} m de la cafetería",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Marca tu llegada para que el empleado sepa que ya estás aquí. " +
+                        "El servidor valida tu ubicación con el GPS del teléfono.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                vm.distanciaCafeteriaMetros?.let { distancia ->
+                    Text(
+                        text = "Estás a aproximadamente ${distancia.roundToInt()} m de la cafetería.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (vm.locationProvider.soportado) {
+                    Button(
+                        onClick = { vm.marcarLlegue(pedido.id) },
+                        enabled = !vm.llegadaEnviando && !vm.ubicacionLoading,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (vm.llegadaEnviando || vm.ubicacionLoading) "Obteniendo ubicación..."
+                            else "Ya llegué",
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "La ubicación GPS solo está disponible en la app Android.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
+            vm.llegadaError?.let { mensaje ->
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(mensaje, style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (vm.permisoUbicacionBloqueado) {
+                                OutlinedButton(onClick = { vm.abrirAjustesUbicacion() }) {
+                                    Text("Abrir ajustes")
+                                }
+                            }
+                            TextButton(onClick = { vm.limpiarMensajeLlegada() }) { Text("OK") }
+                        }
+                    }
+                }
+            }
+
+            vm.llegadaMensaje?.let { mensaje ->
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = mensaje,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
         }
     }
 }

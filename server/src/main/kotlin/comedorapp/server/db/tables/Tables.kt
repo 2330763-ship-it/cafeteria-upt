@@ -98,6 +98,22 @@ object PedidoProductosTable : Table("pedido_productos") {
     override val primaryKey = PrimaryKey(pedidoId, productoId)
 }
 
+/**
+ * Llegadas del estudiante a la cafetería (botón "Ya llegué").
+ * Un pedido solo puede tener una llegada; el servidor valida la distancia.
+ */
+object LlegadasTable : Table("llegadas") {
+    val id = integer("id").autoIncrement()
+    val pedidoId = reference("pedido_id", PedidosTable.id, onDelete = ReferenceOption.CASCADE).uniqueIndex()
+    val latitud = double("latitud")
+    val longitud = double("longitud")
+    /** Distancia calculada por el servidor en metros. */
+    val distancia = double("distancia")
+    val fecha = datetime("fecha").defaultExpression(CurrentDateTime)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
 /** Registro de incumplimientos (no recogió el pedido). */
 object IncumplimientosTable : Table("incumplimientos") {
     val id = integer("id").autoIncrement()
