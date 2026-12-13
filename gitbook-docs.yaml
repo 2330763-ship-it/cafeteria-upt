@@ -7,6 +7,5 @@ site:
       title: Imported content
       path: imported-content-1
       default: true
-      draft: true
       content:
         directory: ./imported-content-1
