@@ -33,6 +33,16 @@ fun String.fechaCorta(zona: TimeZone = TimeZone.currentSystemDefault()): String 
     return "${local.date} $hh:$mm"
 }
 
+/** Solo la hora (`HH:mm`) en la zona del dispositivo, para burbujas de chat. */
+fun String.horaCorta(zona: TimeZone = TimeZone.currentSystemDefault()): String {
+    val local = runCatching { Instant.parse(this).toLocalDateTime(zona) }
+        .getOrElse { runCatching { LocalDateTime.parse(this) }.getOrNull() }
+        ?: return replace('T', ' ').takeLast(5)
+    val hh = local.hour.toString().padStart(2, '0')
+    val mm = local.minute.toString().padStart(2, '0')
+    return "$hh:$mm"
+}
+
 fun EstadoPedido.etiqueta(): String = when (this) {
     EstadoPedido.PENDIENTE_CONFIRMACION -> "Pendiente de confirmar"
     EstadoPedido.EN_PREPARACION -> "En preparación"

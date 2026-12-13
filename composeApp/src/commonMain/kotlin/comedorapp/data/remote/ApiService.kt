@@ -6,10 +6,12 @@ import comedorapp.shared.AuthResponse
 import comedorapp.shared.CambiarEstadoRequest
 import comedorapp.shared.CategoriaDto
 import comedorapp.shared.ConfigCafeteriaDto
+import comedorapp.shared.CrearMensajeRequest
 import comedorapp.shared.CrearPedidoRequest
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.LlegadaRequest
 import comedorapp.shared.LoginRequest
+import comedorapp.shared.MensajePedidoDto
 import comedorapp.shared.MensajeResponse
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.ProductoDto
@@ -110,6 +112,23 @@ class ApiService(
         client.post(url("/pedidos/$id/llegue")) {
             aplicarAuth(true)
             setBody(req)
+        }
+    }
+
+    // ===================== CHAT DEL PEDIDO =====================
+
+    /** Mensajes del pedido. Con [desde] solo devuelve los posteriores a ese id. */
+    suspend fun mensajesPedido(pedidoId: Int, desde: Int? = null): List<MensajePedidoDto> = execute(auth = true) {
+        client.get(url("/pedidos/$pedidoId/mensajes")) {
+            aplicarAuth(true)
+            desde?.let { parameter("desde", it) }
+        }
+    }
+
+    suspend fun enviarMensajePedido(pedidoId: Int, texto: String): MensajePedidoDto = execute(auth = true) {
+        client.post(url("/pedidos/$pedidoId/mensajes")) {
+            aplicarAuth(true)
+            setBody(CrearMensajeRequest(texto))
         }
     }
 

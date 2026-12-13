@@ -20,6 +20,7 @@ import comedorapp.shared.CategoriaDto
 import comedorapp.shared.ConfigCafeteriaDto
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.Geo
+import comedorapp.shared.MensajePedidoDto
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
 import comedorapp.shared.ProductoDto
@@ -82,6 +83,25 @@ class ComedorViewModel(
         private set
     var pedidoError by mutableStateOf<String?>(null)
         private set
+
+    // ===================== CHAT DEL PEDIDO =====================
+    /** Pedido cuyo chat está abierto (overlay). Null cuando el chat está cerrado. */
+    var chatPedido by mutableStateOf<PedidoDto?>(null)
+        private set
+    var mensajesChat by mutableStateOf<List<MensajePedidoDto>>(emptyList())
+        private set
+    var chatCargando by mutableStateOf(false)
+        private set
+    var chatError by mutableStateOf<String?>(null)
+        private set
+    var chatEnviando by mutableStateOf(false)
+        private set
+    /** Texto optimista mientras el servidor confirma el envío. */
+    var mensajePendienteChat by mutableStateOf<String?>(null)
+        private set
+
+    /** El chat solo permite escribir mientras el pedido está activo. */
+    val chatPuedeEscribir: Boolean get() = chatPedido?.estado?.esActivo() == true
 
     // ===================== CARRITO =====================
     val carrito = mutableStateListOf<CartItem>()
@@ -175,6 +195,7 @@ class ComedorViewModel(
     private var productosJob: Job? = null
     private var pedidosJob: Job? = null
     private var pollingJob: Job? = null
+    private var chatPollingJob: Job? = null
     private var empleadoPollingJob: Job? = null
     private var datosObservados = false
 
@@ -347,6 +368,7 @@ class ComedorViewModel(
     private suspend fun cerrarSesionLocal() {
         detenerPollingPedido()
         detenerPollingEmpleado()
+        cerrarChat()
         val tokenFcm = runCatching { pushManager.obtenerToken() }.getOrNull()
             ?: pushManager.token.value
         repository.cerrarSesion(tokenFcm)
@@ -519,7 +541,8 @@ class ComedorViewModel(
             pedidoAccionLoading = true
             pedidoError = null
             try {
-                accion()
+                val actualizado = accion()
+                if (chatPedido?.id == actualizado.id) chatPedido = actualizado
                 // Room se actualiza en refrescarPedidos() dentro del repo
             } catch (e: ApiException) {
                 pedidoError = if (e.esErrorDeRed) "Necesitas conexión a internet para realizar esta acción." else e.message
@@ -546,6 +569,114 @@ class ComedorViewModel(
 
     fun limpiarErrorPedido() { pedidoError = null }
     fun consumirPedidoRecienCreado() { pedidoRecienCreado = false }
+
+    // ===================== CHAT DEL PEDIDO =====================
+
+    /** Abre el chat del pedido y empieza a consultar mensajes cada 4 segundos. */
+    fun abrirChat(pedido: PedidoDto) {
+        chatPollingJob?.cancel()
+        chatPedido = pedido
+        mensajesChat = emptyList()
+        chatError = null
+        mensajePendienteChat = null
+        chatCargando = true
+        chatPollingJob = scope.launch {
+            cargarMensajesChat(esInicial = true)
+            while (true) {
+                delay(4_000)
+                cargarMensajesChat(esInicial = false)
+            }
+        }
+    }
+
+    fun reintentarChat() {
+        scope.launch { cargarMensajesChat(esInicial = true) }
+    }
+
+    private suspend fun cargarMensajesChat(esInicial: Boolean) {
+        val pedido = chatPedido ?: return
+        if (esInicial) chatCargando = true
+        try {
+            val lista = repository.mensajesPedido(pedido.id)
+            if (chatPedido?.id == pedido.id) {
+                mensajesChat = lista
+                chatError = null
+            }
+            if (esInicial) {
+                // El servidor marcó los mensajes como leídos: actualizamos el contador.
+                if (esEmpleado) refrescarPedidosEmpleado(silencioso = true) else repository.refrescarPedidos()
+            }
+        } catch (e: ApiException) {
+            if (chatPedido?.id == pedido.id) {
+                chatError = if (e.esErrorDeRed) {
+                    "Necesitas conexión a internet para ver el chat."
+                } else {
+                    e.message
+                }
+            }
+        } catch (e: Exception) {
+            if (chatPedido?.id == pedido.id) chatError = "No se pudo cargar el chat."
+        } finally {
+            if (esInicial) chatCargando = false
+        }
+    }
+
+    fun enviarMensajeChat(texto: String) {
+        val pedido = chatPedido ?: return
+        if (chatEnviando) return
+        val limpio = texto.trim()
+        when {
+            limpio.isEmpty() -> {
+                chatError = "Escribe un mensaje."
+                return
+            }
+            limpio.length > 300 -> {
+                chatError = "El mensaje no puede superar los 300 caracteres."
+                return
+            }
+        }
+        scope.launch {
+            chatEnviando = true
+            chatError = null
+            mensajePendienteChat = limpio
+            try {
+                val mensaje = repository.enviarMensajePedido(pedido.id, limpio)
+                if (chatPedido?.id == pedido.id) {
+                    if (mensajesChat.none { it.id == mensaje.id }) mensajesChat = mensajesChat + mensaje
+                    mensajePendienteChat = null
+                }
+            } catch (e: ApiException) {
+                if (chatPedido?.id == pedido.id) {
+                    chatError = if (e.esErrorDeRed) {
+                        "Necesitas conexión a internet para enviar mensajes."
+                    } else {
+                        e.message
+                    }
+                    mensajePendienteChat = null
+                }
+            } catch (e: Exception) {
+                if (chatPedido?.id == pedido.id) {
+                    chatError = "No se pudo enviar el mensaje."
+                    mensajePendienteChat = null
+                }
+            } finally {
+                chatEnviando = false
+            }
+        }
+    }
+
+    fun cerrarChat() {
+        chatPollingJob?.cancel()
+        chatPollingJob = null
+        chatPedido = null
+        mensajesChat = emptyList()
+        chatCargando = false
+        chatError = null
+        chatEnviando = false
+        mensajePendienteChat = null
+    }
+
+    fun limpiarErrorChat() { chatError = null }
 
     // ===================== CARRITO =====================
 
@@ -804,6 +935,7 @@ class ComedorViewModel(
             try {
                 val actualizado = repository.cambiarEstadoEmpleado(pedidoId, nuevoEstado)
                 empleadoDetalle = actualizado
+                if (chatPedido?.id == pedidoId) chatPedido = actualizado
                 empleadoMensaje = mensajeEstado(nuevoEstado)
                 refrescarPedidosEmpleado(silencioso = true)
             } catch (e: ApiException) {

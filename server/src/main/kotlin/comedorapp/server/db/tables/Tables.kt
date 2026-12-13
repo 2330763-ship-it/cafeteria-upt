@@ -163,3 +163,15 @@ object MensajesPedidoTable : Table("mensajes_pedido") {
 
     override val primaryKey = PrimaryKey(id)
 }
+
+/**
+ * Último mensaje leído por un usuario en un pedido.
+ * Permite calcular cuántos mensajes no ha leído sin modificar `mensajes_pedido`.
+ */
+object MensajesLeidosTable : Table("mensajes_leidos") {
+    val pedidoId = reference("pedido_id", PedidosTable.id, onDelete = ReferenceOption.CASCADE)
+    val usuarioId = reference("usuario_id", UsuariosTable.id, onDelete = ReferenceOption.CASCADE)
+    val ultimoMensajeId = integer("ultimo_mensaje_id").default(0)
+
+    override val primaryKey = PrimaryKey(pedidoId, usuarioId)
+}

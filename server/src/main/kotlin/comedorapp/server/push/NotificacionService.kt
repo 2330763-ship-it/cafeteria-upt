@@ -4,6 +4,7 @@ import comedorapp.server.db.DatabaseFactory.dbQuery
 import comedorapp.server.db.tables.DispositivosTable
 import comedorapp.server.db.tables.NotificacionesEnviadasTable
 import comedorapp.server.db.tables.UsuariosTable
+import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.ReputacionEstado
 import comedorapp.shared.Rol
@@ -27,6 +28,7 @@ object TipoNotificacion {
     const val PEDIDO_NO_RECOGIDO = "PEDIDO_NO_RECOGIDO"
     const val PEDIDO_CANCELADO = "PEDIDO_CANCELADO"
     const val ESTUDIANTE_LLEGO = "ESTUDIANTE_LLEGO"
+    const val MENSAJE_CHAT = "MENSAJE_CHAT"
     const val PRUEBA = "PRUEBA"
 }
 
@@ -43,6 +45,18 @@ interface PedidoNotificaciones {
     fun pedidoNoRecogido(pedido: PedidoDto, estadoReputacion: ReputacionEstado)
     fun canceladoSinConfirmar(pedido: PedidoDto, estadoReputacion: ReputacionEstado)
     fun estudianteLlego(pedido: PedidoDto)
+
+    /**
+     * Aviso de un mensaje nuevo en el chat del pedido. Se envía a la otra parte
+     * (estudiante -> empleados, empleado -> dueño del pedido). Nunca debe lanzar.
+     */
+    fun mensajeChat(
+        pedidoId: Int,
+        usuarioIdPropietario: Int,
+        estado: EstadoPedido,
+        texto: String,
+        remitenteEsEmpleado: Boolean,
+    )
 }
 
 object SinNotificaciones : PedidoNotificaciones {
@@ -53,6 +67,13 @@ object SinNotificaciones : PedidoNotificaciones {
     override fun pedidoNoRecogido(pedido: PedidoDto, estadoReputacion: ReputacionEstado) = Unit
     override fun canceladoSinConfirmar(pedido: PedidoDto, estadoReputacion: ReputacionEstado) = Unit
     override fun estudianteLlego(pedido: PedidoDto) = Unit
+    override fun mensajeChat(
+        pedidoId: Int,
+        usuarioIdPropietario: Int,
+        estado: EstadoPedido,
+        texto: String,
+        remitenteEsEmpleado: Boolean,
+    ) = Unit
 }
 
 class NotificacionService(
@@ -76,6 +97,14 @@ class NotificacionService(
         lanzar { enviarCanceladoSinConfirmar(pedido, estadoReputacion) }
 
     override fun estudianteLlego(pedido: PedidoDto) = lanzar { enviarEstudianteLlego(pedido) }
+
+    override fun mensajeChat(
+        pedidoId: Int,
+        usuarioIdPropietario: Int,
+        estado: EstadoPedido,
+        texto: String,
+        remitenteEsEmpleado: Boolean,
+    ) = lanzar { enviarMensajeChat(pedidoId, usuarioIdPropietario, estado, texto, remitenteEsEmpleado) }
 
     // ===================== Envíos (suspend para pruebas deterministas) =====================
 
@@ -160,6 +189,41 @@ class NotificacionService(
             cuerpo = "$nombre ya llegó por el pedido #${pedido.id}",
             datos = datosPedido(pedido, TipoNotificacion.ESTUDIANTE_LLEGO),
         )
+    }
+
+    /**
+     * Notifica un mensaje nuevo del chat a la otra parte.
+     * No usa deduplicación: cada mensaje es un aviso independiente.
+     */
+    suspend fun enviarMensajeChat(
+        pedidoId: Int,
+        usuarioIdPropietario: Int,
+        estado: EstadoPedido,
+        texto: String,
+        remitenteEsEmpleado: Boolean,
+    ) {
+        if (!puedeEnviar(TipoNotificacion.MENSAJE_CHAT)) return
+        val resumen = texto.trim().let { if (it.length > 80) it.take(80) + "…" else it }
+        val datos = mapOf(
+            "tipo" to TipoNotificacion.MENSAJE_CHAT,
+            "pedidoId" to pedidoId.toString(),
+            "estado" to estado.name,
+        )
+        if (remitenteEsEmpleado) {
+            enviarAUsuario(
+                usuarioId = usuarioIdPropietario,
+                titulo = "Mensaje de la cafetería",
+                cuerpo = "Pedido #$pedidoId: $resumen",
+                datos = datos,
+            )
+        } else {
+            enviarATokens(
+                tokens = tokensDeEmpleados(),
+                titulo = "Nuevo mensaje de un estudiante",
+                cuerpo = "Pedido #$pedidoId: $resumen",
+                datos = datos,
+            )
+        }
     }
 
     /** Notificación de depuración al propio usuario. Devuelve cuántos dispositivos había. */

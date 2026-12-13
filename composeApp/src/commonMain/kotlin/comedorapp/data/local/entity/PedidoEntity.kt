@@ -22,4 +22,6 @@ data class PedidoEntity(
     val llegadaLongitud: Double? = null,
     val llegadaDistancia: Double? = null,
     val llegadaFecha: String? = null,
+    // Mensajes de chat sin leer para el usuario que consulta (se calcula en el servidor).
+    val mensajesNoLeidos: Int = 0,
 )

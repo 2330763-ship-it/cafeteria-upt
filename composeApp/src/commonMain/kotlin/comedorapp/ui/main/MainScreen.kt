@@ -33,8 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import comedorapp.push.PushRouter
 import comedorapp.shared.ProductoDto
+import comedorapp.models.UiState
 import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.carrito.CarritoScreen
+import comedorapp.ui.chat.ChatPedidoScreen
 import comedorapp.ui.cuenta.CuentaScreen
 import comedorapp.ui.historial.HistorialScreen
 import comedorapp.ui.menu.MenuScreen
@@ -92,6 +94,16 @@ fun MainScreen(vm: ComedorViewModel) {
         return
     }
 
+    if (vm.chatPedido != null) {
+        ChatPedidoScreen(vm = vm, onBack = { vm.cerrarChat() })
+        return
+    }
+
+    val mensajesNoLeidos = (vm.pedidos as? UiState.Success)
+        ?.data
+        ?.sumOf { it.mensajesNoLeidos }
+        ?: 0
+
     val alRefrescar: (() -> Unit)? = when (tab) {
         MainTab.MENU -> ({ vm.cargarMenu() })
         MainTab.PEDIDO, MainTab.HISTORIAL -> ({ vm.recargarPedidos() })
@@ -118,14 +130,24 @@ fun MainScreen(vm: ComedorViewModel) {
                         selected = tab == destino,
                         onClick = { tab = destino },
                         icon = {
-                            if (destino == MainTab.CARRITO && vm.carritoCantidadTotal > 0) {
-                                BadgedBox(
-                                    badge = { Badge { Text(vm.carritoCantidadTotal.toString()) } },
-                                ) {
-                                    Icon(destino.icono, contentDescription = destino.etiqueta)
+                            when {
+                                destino == MainTab.CARRITO && vm.carritoCantidadTotal > 0 -> {
+                                    BadgedBox(
+                                        badge = { Badge { Text(vm.carritoCantidadTotal.toString()) } },
+                                    ) {
+                                        Icon(destino.icono, contentDescription = destino.etiqueta)
+                                    }
                                 }
-                            } else {
-                                Icon(destino.icono, contentDescription = destino.etiqueta)
+
+                                destino == MainTab.PEDIDO && mensajesNoLeidos > 0 -> {
+                                    BadgedBox(
+                                        badge = { Badge { Text(mensajesNoLeidos.toString()) } },
+                                    ) {
+                                        Icon(destino.icono, contentDescription = destino.etiqueta)
+                                    }
+                                }
+
+                                else -> Icon(destino.icono, contentDescription = destino.etiqueta)
                             }
                         },
                         label = { Text(destino.etiqueta) },

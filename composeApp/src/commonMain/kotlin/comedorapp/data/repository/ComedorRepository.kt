@@ -16,6 +16,7 @@ import comedorapp.shared.CrearPedidoRequest
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.LlegadaRequest
 import comedorapp.shared.LoginRequest
+import comedorapp.shared.MensajePedidoDto
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
 import comedorapp.shared.RegistroRequest
@@ -157,6 +158,14 @@ class ComedorRepository(
     }
 
     suspend fun obtenerPedido(id: Int): PedidoDto = api.pedido(id)
+
+    // ===================== CHAT DEL PEDIDO (requiere conexión) =====================
+
+    suspend fun mensajesPedido(pedidoId: Int, desde: Int? = null): List<MensajePedidoDto> =
+        api.mensajesPedido(pedidoId, desde)
+
+    suspend fun enviarMensajePedido(pedidoId: Int, texto: String): MensajePedidoDto =
+        api.enviarMensajePedido(pedidoId, texto)
 
     suspend fun configCafeteria(): ConfigCafeteriaDto = api.configCafeteria()
 

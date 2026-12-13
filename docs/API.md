@@ -68,6 +68,7 @@ El backend envía notificaciones FCM (HTTP v1) con un payload de datos:
 | Faltan ≤5 min para el límite de recogida | Estudiante | `RECORDATORIO_RECOGIDA` | Te quedan 5 min para recoger |
 | Pedido `NO_RECOGIDO` | Estudiante | `PEDIDO_NO_RECOGIDO` | Pedido no recogido (incluye efecto en reputación) |
 | Cancelación por no confirmar a tiempo | Estudiante | `PEDIDO_CANCELADO` | Pedido cancelado (incluye efecto en reputación) |
+| Mensaje nuevo en el chat | La otra parte | `MENSAJE_CHAT` | Nuevo mensaje (incluye resumen y pedido) |
 
 Cada mensaje incluye `tipo`, `pedidoId` y `estado` en `data`. La app Android abre la pantalla del pedido al tocar la notificación.
 
@@ -154,6 +155,7 @@ Cada `PedidoDto` incluye:
 - `confirmacionExpiraEn = creadoEn + CONFIRMACION_MINUTOS` (lo calcula el servidor).
 - `limiteRecogida = momento en que pasa a LISTO + LIMITE_RECOGIDA_MINUTOS`.
 - `llegada`: objeto `LlegadaDto` (`latitud`, `longitud`, `distanciaMetros`, `fecha`) o `null` si el estudiante aún no marca "Ya llegué".
+- `mensajesNoLeidos`: mensajes de chat de la otra parte que el usuario que consulta aún no ha leído en ese pedido.
 
 ### GET /pedidos/{id}
 Detalle de pedido. El estudiante solo puede ver los suyos; el empleado puede ver cualquiera.
@@ -181,6 +183,27 @@ Reglas:
 - Es **idempotente** por pedido: si ya existe una llegada, devuelve la misma sin duplicar ni reenviar push.
 - Al registrar la primera llegada, guarda la fila en `llegadas` y envía a los empleados el push `ESTUDIANTE_LLEGO` ("Ana García ya llegó por el pedido #N").
 - Respuesta `200`: `PedidoDto` actualizado con `llegada`.
+
+## Chat del pedido (auth)
+
+### GET /pedidos/{id}/mensajes?desde={mensajeId}
+Lista los mensajes del pedido en orden cronológico. `desde` es opcional y devuelve solo los mensajes con `id` mayor.
+- Permitido al **dueño** del pedido y a cualquier `EMPLEADO`; otro usuario recibe `403`.
+- Se puede leer incluso si el pedido ya está cerrado (`ENTREGADO`, `NO_RECOGIDO`, `CANCELADO`).
+- Al leer, el servidor marca la conversación como leída para el usuario que consulta, de modo que `mensajesNoLeidos` se limpia.
+
+### POST /pedidos/{id}/mensajes
+```json
+{ "texto": "¿Falta mucho para mi pedido?" }
+```
+Reglas:
+- Solo el dueño o un `EMPLEADO`.
+- Solo se puede escribir si el pedido está `PENDIENTE_CONFIRMACION`, `EN_PREPARACION` o `LISTO`; en estados terminales responde `409` con `codigo: "CHAT_CLOSED"`.
+- Texto obligatorio, máximo 300 caracteres, sin HTML (`<`/`>`) ni caracteres de control. Errores `400` con `EMPTY_MESSAGE`, `MESSAGE_TOO_LONG` o `INVALID_MESSAGE`.
+- Máximo 1 mensaje por segundo por usuario (`429`, `RATE_LIMITED`).
+- Respuesta `201`: `MensajePedidoDto` (`id`, `pedidoId`, `emisorId`, `nombreEmisor`, `texto`, `fecha`).
+- Los mensajes de empleados se muestran como `nombreEmisor = "Cafetería"`.
+- Se envía un push `MENSAJE_CHAT` a la otra parte (estudiante → empleados; empleado → dueño). El texto se trunca en el aviso. Un fallo de FCM no impide guardar el mensaje.
 
 ## Configuración
 ### GET /config/cafeteria (público)

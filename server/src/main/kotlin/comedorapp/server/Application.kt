@@ -14,6 +14,7 @@ import comedorapp.server.routes.empleadoRoutes
 import comedorapp.server.routes.menuRoutes
 import comedorapp.server.routes.pedidoRoutes
 import comedorapp.server.services.AuthService
+import comedorapp.server.services.ChatService
 import comedorapp.server.services.MenuService
 import comedorapp.server.services.PedidoService
 import comedorapp.server.services.ReputacionService
@@ -69,8 +70,9 @@ fun Application.module() {
         logger = log,
     )
     val pedidoService = PedidoService(config, reputacionService, notificaciones)
+    val chatService = ChatService(notificaciones)
 
-    configureRouting(authService, menuService, pedidoService, config, notificaciones)
+    configureRouting(authService, menuService, pedidoService, config, notificaciones, chatService)
     launchPedidosJobs(pedidoService)
 }
 
@@ -179,6 +181,7 @@ fun Application.configureRouting(
     pedidoService: PedidoService,
     config: AppConfig = AppConfig.fromEnv(),
     notificaciones: NotificacionService? = null,
+    chatService: ChatService = ChatService(),
 ) {
     routing {
         get("/") {
@@ -191,7 +194,7 @@ fun Application.configureRouting(
         authRoutes(authService, notificaciones)
         menuRoutes(menuService)
         configRoutes(config)
-        pedidoRoutes(pedidoService)
+        pedidoRoutes(pedidoService, chatService)
         empleadoRoutes(pedidoService)
     }
 }

@@ -85,6 +85,7 @@ fun PedidoDto.toEntity() = PedidoEntity(
     llegadaLongitud = llegada?.longitud,
     llegadaDistancia = llegada?.distanciaMetros,
     llegadaFecha = llegada?.fecha,
+    mensajesNoLeidos = mensajesNoLeidos,
 )
 
 fun PedidoDto.toItemEntities(): List<PedidoProductoEntity> = items.map {
@@ -130,4 +131,5 @@ fun PedidoEntity.toDto(items: List<PedidoProductoEntity>) = PedidoDto(
     } else {
         null
     },
+    mensajesNoLeidos = mensajesNoLeidos,
 )

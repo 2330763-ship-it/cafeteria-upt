@@ -38,6 +38,7 @@ class ComedorFirebaseMessagingService : FirebaseMessagingService() {
         "RECORDATORIO_RECOGIDA" -> "Te quedan 5 min para recoger"
         "PEDIDO_NO_RECOGIDO" -> "Pedido no recogido"
         "PEDIDO_CANCELADO" -> "Pedido cancelado"
+        "MENSAJE_CHAT" -> "Nuevo mensaje"
         "PRUEBA" -> "Notificación de prueba"
         else -> "ComedorApp"
     }

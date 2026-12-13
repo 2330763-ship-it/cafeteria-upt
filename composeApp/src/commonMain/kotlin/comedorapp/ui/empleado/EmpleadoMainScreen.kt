@@ -8,6 +8,8 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,7 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import comedorapp.push.PushRouter
+import comedorapp.models.UiState
 import comedorapp.ui.ComedorViewModel
+import comedorapp.ui.chat.ChatPedidoScreen
 import comedorapp.ui.cuenta.CuentaScreen
 
 private enum class EmpleadoTab(
@@ -68,6 +72,11 @@ fun EmpleadoMainScreen(vm: ComedorViewModel) {
         }
     }
 
+    if (vm.chatPedido != null) {
+        ChatPedidoScreen(vm = vm, onBack = { vm.cerrarChat() })
+        return
+    }
+
     val detalle = vm.empleadoDetalle
     if (detalle != null) {
         EmpleadoPedidoDetalleScreen(
@@ -77,6 +86,11 @@ fun EmpleadoMainScreen(vm: ComedorViewModel) {
         )
         return
     }
+
+    val mensajesNoLeidos = (vm.empleadoPedidos as? UiState.Success)
+        ?.data
+        ?.sumOf { it.mensajesNoLeidos }
+        ?: 0
 
     Scaffold(
         topBar = {
@@ -97,7 +111,17 @@ fun EmpleadoMainScreen(vm: ComedorViewModel) {
                     NavigationBarItem(
                         selected = tab == destino,
                         onClick = { tab = destino },
-                        icon = { Icon(destino.icono, contentDescription = destino.etiqueta) },
+                        icon = {
+                            if (destino == EmpleadoTab.PEDIDOS && mensajesNoLeidos > 0) {
+                                BadgedBox(
+                                    badge = { Badge { Text(mensajesNoLeidos.toString()) } },
+                                ) {
+                                    Icon(destino.icono, contentDescription = destino.etiqueta)
+                                }
+                            } else {
+                                Icon(destino.icono, contentDescription = destino.etiqueta)
+                            }
+                        },
                         label = { Text(destino.etiqueta) },
                     )
                 }

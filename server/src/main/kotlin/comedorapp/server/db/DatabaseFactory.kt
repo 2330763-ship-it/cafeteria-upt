@@ -85,7 +85,8 @@ object DatabaseFactory {
             LlegadasTable,
             IncumplimientosTable,
             ResenasTable,
-            MensajesPedidoTable
+            MensajesPedidoTable,
+            MensajesLeidosTable
         )
     }
 
@@ -97,6 +98,7 @@ object DatabaseFactory {
         transaction {
             // Orden de borrado: primero tablas dependientes (hijas), luego padres.
             SchemaUtils.drop(
+                MensajesLeidosTable,
                 MensajesPedidoTable,
                 ResenasTable,
                 IncumplimientosTable,
@@ -122,7 +124,8 @@ object DatabaseFactory {
                 LlegadasTable,
                 IncumplimientosTable,
                 ResenasTable,
-                MensajesPedidoTable
+                MensajesPedidoTable,
+                MensajesLeidosTable
             )
         }
     }

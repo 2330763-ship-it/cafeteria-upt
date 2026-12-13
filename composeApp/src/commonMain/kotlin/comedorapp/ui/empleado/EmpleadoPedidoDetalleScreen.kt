@@ -15,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
@@ -148,6 +150,8 @@ fun EmpleadoPedidoDetalleScreen(
 
         LlegadaEmpleadoCard(pedido)
 
+        ChatEmpleadoCard(pedido = pedido, vm = vm)
+
         vm.empleadoError?.let { mensaje ->
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -217,6 +221,46 @@ fun EmpleadoPedidoDetalleScreen(
             )
 
             else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun ChatEmpleadoCard(pedido: PedidoDto, vm: ComedorViewModel) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Chat con el estudiante",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (pedido.mensajesNoLeidos > 0) {
+                    Badge { Text(pedido.mensajesNoLeidos.toString()) }
+                }
+            }
+            Text(
+                text = "Responde dudas sobre el pedido. Los mensajes se envían como \"Cafetería\".",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = { vm.abrirChat(pedido) },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (pedido.mensajesNoLeidos > 0) "Ver mensajes nuevos" else "Abrir chat")
+            }
         }
     }
 }

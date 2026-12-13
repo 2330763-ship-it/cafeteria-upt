@@ -88,7 +88,7 @@ class PedidoService(
                 }
             }
 
-            obtenerPedidoRow(pedidoId, usuario[UsuariosTable.nombre])
+            obtenerPedidoRow(pedidoId, usuario[UsuariosTable.nombre], usuarioId, false)
         }
         notificaciones.pedidoCreado(pedido)
         return pedido
@@ -100,7 +100,7 @@ class PedidoService(
         PedidosTable.selectAll()
             .where { PedidosTable.usuarioId eq usuarioId }
             .orderBy(PedidosTable.creadoEn, SortOrder.DESC)
-            .map { mapPedido(it, nombre) }
+            .map { mapPedido(it, nombre, usuarioId, false) }
     }
 
     suspend fun obtenerPedido(usuarioId: Int, rol: Rol, pedidoId: Int): PedidoDto = dbQuery {
@@ -111,7 +111,7 @@ class PedidoService(
         }
         val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq row[PedidosTable.usuarioId] }
             .singleOrNull()?.get(UsuariosTable.nombre)
-        mapPedido(row, nombre)
+        mapPedido(row, nombre, usuarioId, rol == Rol.EMPLEADO)
     }
 
     suspend fun confirmarPedido(usuarioId: Int, pedidoId: Int): PedidoDto {
@@ -135,7 +135,7 @@ class PedidoService(
                 }
                 val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
                     .singleOrNull()?.get(UsuariosTable.nombre)
-                cancelado = obtenerPedidoRow(pedidoId, nombre)
+                cancelado = obtenerPedidoRow(pedidoId, nombre, usuarioId, false)
                 return@dbQuery null
             }
 
@@ -144,7 +144,7 @@ class PedidoService(
                 it[confirmadoEn] = ahora
             }
             val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }.singleOrNull()?.get(UsuariosTable.nombre)
-            obtenerPedidoRow(pedidoId, nombre)
+            obtenerPedidoRow(pedidoId, nombre, usuarioId, false)
         }
 
         val pedidoCancelado = cancelado
@@ -179,7 +179,7 @@ class PedidoService(
             it[PedidosTable.estado] = EstadoPedido.CANCELADO
         }
         val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }.singleOrNull()?.get(UsuariosTable.nombre)
-        obtenerPedidoRow(pedidoId, nombre)
+        obtenerPedidoRow(pedidoId, nombre, usuarioId, false)
     }
 
     suspend fun marcarLlegue(usuarioId: Int, pedidoId: Int, req: LlegadaRequest): PedidoDto {
@@ -236,7 +236,7 @@ class PedidoService(
 
             val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
                 .singleOrNull()?.get(UsuariosTable.nombre)
-            obtenerPedidoRow(pedidoId, nombre) to nueva
+            obtenerPedidoRow(pedidoId, nombre, usuarioId, false) to nueva
         }
 
         // El servicio deduplica por pedido/tipo en notificaciones_enviadas.
@@ -246,14 +246,15 @@ class PedidoService(
 
     // ---- Empleado ----
 
-    suspend fun listarPedidosPorEstado(estado: EstadoPedido?): List<PedidoDto> = dbQuery {
+    suspend fun listarPedidosPorEstado(estado: EstadoPedido?, viewerId: Int = 0): List<PedidoDto> = dbQuery {
         val query = if (estado != null) {
             PedidosTable.selectAll().where { PedidosTable.estado eq estado }
         } else {
             PedidosTable.selectAll()
         }
         val usuarios = UsuariosTable.selectAll().associate { it[UsuariosTable.id] to it[UsuariosTable.nombre] }
-        query.orderBy(PedidosTable.creadoEn, SortOrder.DESC).map { mapPedido(it, usuarios[it[PedidosTable.usuarioId]]) }
+        query.orderBy(PedidosTable.creadoEn, SortOrder.DESC)
+            .map { mapPedido(it, usuarios[it[PedidosTable.usuarioId]], viewerId, true) }
     }
 
     suspend fun cambiarEstado(empleadoId: Int, pedidoId: Int, nuevoEstado: EstadoPedido): PedidoDto {
@@ -288,7 +289,7 @@ class PedidoService(
 
             val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq row[PedidosTable.usuarioId] }
                 .singleOrNull()?.get(UsuariosTable.nombre)
-            obtenerPedidoRow(pedidoId, nombre)
+            obtenerPedidoRow(pedidoId, nombre, empleadoId, true)
         }
 
         when (nuevoEstado) {
@@ -302,7 +303,7 @@ class PedidoService(
         return pedido
     }
 
-    suspend fun validarQr(codigoQr: String): PedidoDto {
+    suspend fun validarQr(codigoQr: String, empleadoId: Int = 0): PedidoDto {
         val ahora = ahoraUtc()
         val qr = codigoQr.trim()
         if (qr.isBlank()) throw ApiException(HttpStatusCode.BadRequest, "codigoQr es requerido", "VALIDATION_ERROR")
@@ -325,7 +326,7 @@ class PedidoService(
             }
             val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq row[PedidosTable.usuarioId] }
                 .singleOrNull()?.get(UsuariosTable.nombre)
-            obtenerPedidoRow(row[PedidosTable.id], nombre)
+            obtenerPedidoRow(row[PedidosTable.id], nombre, empleadoId, true)
         }
     }
 
@@ -351,7 +352,7 @@ class PedidoService(
                     }
                     val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
                         .singleOrNull()?.get(UsuariosTable.nombre)
-                    obtenerPedidoRow(pedidoId, nombre)
+                    obtenerPedidoRow(pedidoId, nombre, 0, false)
                 } else {
                     null
                 }
@@ -389,7 +390,7 @@ class PedidoService(
                 if (row != null && row[PedidosTable.estado] == EstadoPedido.LISTO) {
                     val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
                         .singleOrNull()?.get(UsuariosTable.nombre)
-                    obtenerPedidoRow(pedidoId, nombre)
+                    obtenerPedidoRow(pedidoId, nombre, 0, false)
                 } else {
                     null
                 }
@@ -420,7 +421,7 @@ class PedidoService(
                     }
                     val nombre = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }
                         .singleOrNull()?.get(UsuariosTable.nombre)
-                    obtenerPedidoRow(pedidoId, nombre)
+                    obtenerPedidoRow(pedidoId, nombre, 0, false)
                 } else {
                     null
                 }
@@ -463,14 +464,24 @@ class PedidoService(
         }
     }
 
-    private fun obtenerPedidoRow(pedidoId: Int, nombreUsuario: String?): PedidoDto {
+    private fun obtenerPedidoRow(
+        pedidoId: Int,
+        nombreUsuario: String?,
+        viewerId: Int,
+        viewerEsEmpleado: Boolean,
+    ): PedidoDto {
         val row = PedidosTable.selectAll().where { PedidosTable.id eq pedidoId }.single()
-        return mapPedido(row, nombreUsuario)
+        return mapPedido(row, nombreUsuario, viewerId, viewerEsEmpleado)
     }
 
-    private fun mapPedido(row: ResultRow, nombreUsuario: String?): PedidoDto {
+    private fun mapPedido(
+        row: ResultRow,
+        nombreUsuario: String?,
+        viewerId: Int,
+        viewerEsEmpleado: Boolean,
+    ): PedidoDto {
         val pedidoId = row[PedidosTable.id]
-                val items = (PedidoProductosTable innerJoin ProductosTable)
+        val items = (PedidoProductosTable innerJoin ProductosTable)
             .select(
                 PedidoProductosTable.productoId,
                 ProductosTable.nombre,
@@ -517,6 +528,7 @@ class PedidoService(
             entregadoEn = row[PedidosTable.entregadoEn]?.toUtcIsoString(),
             items = items,
             llegada = llegada,
+            mensajesNoLeidos = ChatUnread.contarEnTx(pedidoId, viewerId, viewerEsEmpleado),
         )
     }
 }

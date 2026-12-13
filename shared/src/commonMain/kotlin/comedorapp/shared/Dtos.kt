@@ -155,7 +155,9 @@ data class PedidoDto(
     val entregadoEn: String? = null,
     val items: List<PedidoProductoDto> = emptyList(),
     /** Llegada del estudiante a la cafetería (GPS validado por el servidor). */
-    val llegada: LlegadaDto? = null
+    val llegada: LlegadaDto? = null,
+    /** Mensajes de chat que el usuario que consulta aún no ha leído en este pedido. */
+    val mensajesNoLeidos: Int = 0
 )
 
 @Serializable

@@ -23,7 +23,7 @@ fun Route.empleadoRoutes(pedidoService: PedidoService) {
                     runCatching { EstadoPedido.valueOf(it) }.getOrNull()
                         ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Estado inválido: $it"))
                 }
-                call.respond(pedidoService.listarPedidosPorEstado(estado))
+                call.respond(pedidoService.listarPedidosPorEstado(estado, user.id))
             }
 
             patch("/{id}/estado") {
@@ -37,7 +37,7 @@ fun Route.empleadoRoutes(pedidoService: PedidoService) {
             post("/validar-qr") {
                 val user = call.requireAuthUser(); user.requireRole(Rol.EMPLEADO)
                 val req = call.receive<ValidarQrRequest>()
-                call.respond(pedidoService.validarQr(req.codigoQr))
+                call.respond(pedidoService.validarQr(req.codigoQr, user.id))
             }
         }
     }
