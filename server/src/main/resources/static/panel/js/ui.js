@@ -1,5 +1,5 @@
 // Utilidades de UI: creación segura de nodos, avisos y formatos.
-// Regla del panel: NUNCA usar innerHTML con datos de usuarios.
+// Regla del panel: NUNCA insertar datos de usuarios como HTML crudo.
 
 /** Crea un elemento con atributos e hijos (texto o nodos). */
 export function h(tag, attrs = {}, ...children) {

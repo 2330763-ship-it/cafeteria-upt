@@ -220,6 +220,8 @@ function claveVistaActual() {
 function renderVista() {
   const contenido = document.getElementById('contenido');
   if (!contenido) return;
+  // Avisa a la vista anterior para que detenga polling, cámara o chat.
+  window.dispatchEvent(new CustomEvent('panel:vista-cambia'));
   const clave = claveVistaActual();
   const vista = VISTAS[clave];
 

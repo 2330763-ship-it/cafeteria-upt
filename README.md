@@ -132,6 +132,14 @@ Compilaci?n Android (debug):
 ./gradlew :androidApp:assembleDebug
 ```
 
+## Probar el panel web de la cafetería (Fase 8)
+1. Arranca el backend (`./gradlew :server:run` o el fat jar) y abre `http://localhost:8080/panel`.
+2. Inicia sesión con un empleado del seed (`empleado@upt.edu.mx` / `Empleado123!`). Si pruebas con un estudiante, debe mostrarse "Esta área es solo para el personal de la cafetería" y no entrar.
+3. **Pedidos:** crea un pedido desde la app móvil. Debe aparecer en *Pendiente de confirmar* en ≤5 s (polling). Confírmalo desde la app y usa **Marcar listo** en el panel; verifica la cuenta regresiva de recogida, la marca "Ya llegó" y las acciones válidas.
+4. **QR:** al estar *Listo*, pega el código `PED-…` que muestra la app del estudiante en **Validar código QR** y comprueba el mensaje de entregado. Repite con el mismo código: debe indicar que ya fue entregado. Si el navegador soporta `BarcodeDetector`, prueba **Cámara**.
+5. **Chat:** abre 💬 en una tarjeta, envía un mensaje y verifica que llega a la app del estudiante; responde desde la app y comprueba el polling cada 4 s y la insignia de no leídos. En un pedido entregado el chat queda de solo lectura.
+6. Recarga la página, cambia entre tema claro/oscuro y prueba en una ventana angosta (tablet/celular). Revisa que el foco del teclado se mantenga tras el refresco automático.
+
 ## Usuarios de prueba (seed)
 | Rol | Correo | Contraseña |
 |---|---|---|
