@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.sp
 import comedorapp.models.aMoneda
 import comedorapp.models.esActivo
 import comedorapp.models.fechaCorta
-import comedorapp.models.maxTiempo
+import comedorapp.models.tiempoPreparacionMax
 import comedorapp.platform.PlatformBackHandler
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
@@ -124,6 +124,35 @@ fun DetallePedidoScreen(
                     HorizontalDivider()
                     Spacer(Modifier.height(12.dp))
 
+                    pedido.promociones.forEach { promo ->
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${promo.nombrePromocion} x${promo.cantidad}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = (promo.precioUnitario * promo.cantidad).aMoneda(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                text = "Precio del combo: ${promo.precioUnitario.aMoneda()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (promo.componentes.isNotEmpty()) {
+                                Text(
+                                    text = "Incluye: " + promo.componentes.joinToString(", ") { "${it.nombreProducto} x${it.cantidad}" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                     pedido.items.forEach { item ->
                         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,7 +188,7 @@ fun DetallePedidoScreen(
                         )
                     }
 
-                    val tiempoMax = pedido.items.map { it.tiempoPreparacion }.maxTiempo()
+                    val tiempoMax = pedido.tiempoPreparacionMax()
                     if (tiempoMax != null) {
                         Spacer(Modifier.height(8.dp))
                         Row(

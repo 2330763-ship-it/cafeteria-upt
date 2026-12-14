@@ -53,8 +53,8 @@ import comedorapp.models.UiState
 import comedorapp.models.aMoneda
 import comedorapp.models.cantidadArticulos
 import comedorapp.models.fechaCorta
-import comedorapp.models.maxTiempo
 import comedorapp.models.resumenArticulos
+import comedorapp.models.tiempoPreparacionMax
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
 import comedorapp.ui.ComedorViewModel
@@ -160,7 +160,7 @@ private fun PedidoActivo(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = pedido.items.resumenArticulos(),
+                    text = pedido.resumenArticulos(),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -175,6 +175,21 @@ private fun PedidoActivo(
                 HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
 
+                pedido.promociones.forEach { promo ->
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text("${promo.nombrePromocion} x${promo.cantidad}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text((promo.precioUnitario * promo.cantidad).aMoneda(), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (promo.componentes.isNotEmpty()) {
+                            Text(
+                                text = "Incluye: " + promo.componentes.joinToString(", ") { "${it.nombreProducto} x${it.cantidad}" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 pedido.items.forEach { item ->
                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                         Text("${item.cantidad}x ${item.nombreProducto}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -190,7 +205,7 @@ private fun PedidoActivo(
                     Text(pedido.total.aMoneda(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
 
-                val tiempoMax = pedido.items.map { it.tiempoPreparacion }.maxTiempo()
+                val tiempoMax = pedido.tiempoPreparacionMax()
                 if (tiempoMax != null) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

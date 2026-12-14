@@ -144,7 +144,7 @@ private fun PedidoEmpleadoCard(pedido: PedidoDto, onClick: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = pedido.items.resumenArticulos(),
+                text = pedido.resumenArticulos(),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )

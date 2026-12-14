@@ -71,6 +71,15 @@ object PromocionesTable : Table("promociones") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/** Productos que componen una promoción/combo. */
+object PromocionProductosTable : Table("promocion_productos") {
+    val promocionId = reference("promocion_id", PromocionesTable.id, onDelete = ReferenceOption.CASCADE)
+    val productoId = reference("producto_id", ProductosTable.id, onDelete = ReferenceOption.RESTRICT)
+    val cantidad = integer("cantidad")
+
+    override val primaryKey = PrimaryKey(promocionId, productoId)
+}
+
 /** Pedidos. */
 object PedidosTable : Table("pedidos") {
     val id = integer("id").autoIncrement()
@@ -96,6 +105,16 @@ object PedidoProductosTable : Table("pedido_productos") {
     val precio = decimal("precio", 10, 2)
 
     override val primaryKey = PrimaryKey(pedidoId, productoId)
+}
+
+/** Combos/promociones incluidos en un pedido con su precio histórico. */
+object PedidoPromocionesTable : Table("pedido_promociones") {
+    val pedidoId = reference("pedido_id", PedidosTable.id, onDelete = ReferenceOption.CASCADE)
+    val promocionId = reference("promocion_id", PromocionesTable.id, onDelete = ReferenceOption.RESTRICT)
+    val cantidad = integer("cantidad")
+    val precio = decimal("precio", 10, 2)
+
+    override val primaryKey = PrimaryKey(pedidoId, promocionId)
 }
 
 /**

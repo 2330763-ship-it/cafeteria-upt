@@ -79,8 +79,10 @@ object DatabaseFactory {
             CategoriasTable,
             ProductosTable,
             PromocionesTable,
+            PromocionProductosTable,
             PedidosTable,
             PedidoProductosTable,
+            PedidoPromocionesTable,
             NotificacionesEnviadasTable,
             LlegadasTable,
             IncumplimientosTable,
@@ -104,11 +106,13 @@ object DatabaseFactory {
                 IncumplimientosTable,
                 LlegadasTable,
                 NotificacionesEnviadasTable,
+                PedidoPromocionesTable,
                 PedidoProductosTable,
+                PromocionProductosTable,
                 PedidosTable,
                 DispositivosTable,
-                ProductosTable,
                 PromocionesTable,
+                ProductosTable,
                 CategoriasTable,
                 UsuariosTable
             )
@@ -125,7 +129,9 @@ object DatabaseFactory {
                 IncumplimientosTable,
                 ResenasTable,
                 MensajesPedidoTable,
-                MensajesLeidosTable
+                MensajesLeidosTable,
+                PedidoPromocionesTable,
+                PromocionProductosTable
             )
         }
     }

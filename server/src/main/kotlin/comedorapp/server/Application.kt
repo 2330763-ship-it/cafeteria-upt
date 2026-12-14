@@ -208,6 +208,10 @@ fun Application.configureDatabase() {
             DatabaseFactory.resetSchema()
         }
         SeedData.insertIfEmpty()
+        val componentesCreados = SeedData.asegurarComponentesPromociones(log)
+        if (componentesCreados > 0) {
+            log.info("Promociones: se crearon $componentesCreados componentes faltantes en combos existentes.")
+        }
         aplicarPasswordsDeDemo(produccion)
     } catch (e: Exception) {
         log.error(

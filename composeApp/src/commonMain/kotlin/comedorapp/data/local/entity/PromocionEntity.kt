@@ -11,4 +11,6 @@ data class PromocionEntity(
     val precioCombo: Double,
     val vigenteHasta: String? = null,
     val activa: Boolean = true,
+    val precioNormalTotal: Double = 0.0,
+    val ahorro: Double = 0.0,
 )

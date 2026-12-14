@@ -119,7 +119,7 @@ private fun PedidoHistorialCard(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = pedido.items.resumenArticulos(),
+                text = pedido.resumenArticulos(),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )

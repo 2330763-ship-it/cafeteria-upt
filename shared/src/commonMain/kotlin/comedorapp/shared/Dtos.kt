@@ -73,13 +73,34 @@ data class ProductoRequest(
 // ===================== PROMOCIONES =====================
 
 @Serializable
+data class PromocionComponenteDto(
+    val productoId: Int,
+    val nombreProducto: String,
+    val cantidad: Int,
+    val precioUnitario: Double,
+    val tiempoPreparacion: TiempoPreparacion = TiempoPreparacion.INMEDIATO,
+    val empaquetado: Boolean = false,
+    val disponible: Boolean = true,
+    val stock: Int = 0
+)
+
+@Serializable
+data class PromocionComponenteRequest(
+    val productoId: Int,
+    val cantidad: Int
+)
+
+@Serializable
 data class PromocionDto(
     val id: Int,
     val titulo: String,
     val descripcion: String = "",
     val precioCombo: Double,
     val vigenteHasta: String? = null,
-    val activa: Boolean = true
+    val activa: Boolean = true,
+    val componentes: List<PromocionComponenteDto> = emptyList(),
+    val precioNormalTotal: Double = 0.0,
+    val ahorro: Double = 0.0
 )
 
 @Serializable
@@ -88,7 +109,8 @@ data class PromocionRequest(
     val descripcion: String = "",
     val precioCombo: Double,
     val vigenteHasta: String? = null,
-    val activa: Boolean = true
+    val activa: Boolean = true,
+    val componentes: List<PromocionComponenteRequest> = emptyList()
 )
 
 // ===================== PEDIDOS =====================
@@ -100,9 +122,16 @@ data class PedidoItemRequest(
 )
 
 @Serializable
+data class PedidoPromocionRequest(
+    val promocionId: Int,
+    val cantidad: Int
+)
+
+@Serializable
 data class CrearPedidoRequest(
-    val items: List<PedidoItemRequest>,
-    val horaRecogida: String? = null
+    val items: List<PedidoItemRequest> = emptyList(),
+    val horaRecogida: String? = null,
+    val promociones: List<PedidoPromocionRequest> = emptyList()
 )
 
 @Serializable
@@ -132,6 +161,16 @@ data class LlegadaDto(
 )
 
 @Serializable
+data class PedidoPromocionDto(
+    val promocionId: Int,
+    val nombrePromocion: String,
+    val cantidad: Int,
+    val precioUnitario: Double,
+    /** Componentes del combo multiplicados por la cantidad de combos del pedido. */
+    val componentes: List<PedidoProductoDto> = emptyList()
+)
+
+@Serializable
 data class PedidoDto(
     val id: Int,
     val usuarioId: Int,
@@ -154,6 +193,8 @@ data class PedidoDto(
     /** Instante UTC en ISO-8601 con sufijo `Z`. */
     val entregadoEn: String? = null,
     val items: List<PedidoProductoDto> = emptyList(),
+    /** Combos/promociones incluidos en el pedido. */
+    val promociones: List<PedidoPromocionDto> = emptyList(),
     /** Llegada del estudiante a la cafetería (GPS validado por el servidor). */
     val llegada: LlegadaDto? = null,
     /** Mensajes de chat que el usuario que consulta aún no ha leído en este pedido. */

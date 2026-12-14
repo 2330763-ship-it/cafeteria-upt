@@ -393,9 +393,13 @@ class PanelIntegrationTest {
         val promo = PromocionRequest(
             titulo = "Combo del panel",
             descripcion = "Prueba",
-            precioCombo = 45.0,
+            precioCombo = 35.0,
             vigenteHasta = "2026-12-31T23:59:59Z",
             activa = true,
+            componentes = listOf(
+                PromocionComponenteRequest(productoId = 9, cantidad = 1),
+                PromocionComponenteRequest(productoId = 59, cantidad = 1),
+            ),
         )
         val comoAlumno = client.post("/promociones") {
             bearer(alumno.token)
@@ -417,6 +421,13 @@ class PanelIntegrationTest {
             setBody(json.encodeToString(PromocionRequest.serializer(), promo.copy(precioCombo = -5.0)))
         }
         assertEquals(HttpStatusCode.BadRequest, precioNegativo.status, precioNegativo.bodyAsText())
+
+        val precioMayorAlNormal = client.post("/promociones") {
+            bearer(empleado.token)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(PromocionRequest.serializer(), promo.copy(precioCombo = 99.0)))
+        }
+        assertEquals(HttpStatusCode.BadRequest, precioMayorAlNormal.status, precioMayorAlNormal.bodyAsText())
 
         val creada = client.post("/promociones") {
             bearer(empleado.token)

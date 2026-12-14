@@ -4,8 +4,10 @@ import comedorapp.server.auth.ApiException
 import comedorapp.server.db.DatabaseFactory.dbQuery
 import comedorapp.server.db.tables.CategoriasTable
 import comedorapp.server.db.tables.PedidoProductosTable
+import comedorapp.server.db.tables.PedidoPromocionesTable
 import comedorapp.server.db.tables.PedidosTable
 import comedorapp.server.db.tables.ProductosTable
+import comedorapp.server.db.tables.PromocionProductosTable
 import comedorapp.server.db.tables.PromocionesTable
 import comedorapp.server.db.tables.ResenasTable
 import comedorapp.server.db.tables.UsuariosTable
@@ -105,10 +107,13 @@ class MenuService {
         val enPedidos = PedidoProductosTable.selectAll()
             .where { PedidoProductosTable.productoId eq id }
             .count() > 0
-        if (enPedidos) {
+        val enPromociones = PromocionProductosTable.selectAll()
+            .where { PromocionProductosTable.productoId eq id }
+            .count() > 0
+        if (enPedidos || enPromociones) {
             throw ApiException(
                 HttpStatusCode.Conflict,
-                "Este producto ya aparece en pedidos. Márcalo como no disponible en lugar de eliminarlo.",
+                "Este producto ya aparece en pedidos o promociones. Márcalo como no disponible en lugar de eliminarlo.",
                 "PRODUCT_IN_USE",
             )
         }
@@ -135,7 +140,7 @@ class MenuService {
     }
 
     suspend fun crearPromocion(req: PromocionRequest): PromocionDto = dbQuery {
-        validarPromocion(req)
+        val componentes = validarPromocion(req)
         val id = PromocionesTable.insert {
             it[titulo] = req.titulo.trim()
             it[descripcion] = req.descripcion.trim()
@@ -143,11 +148,12 @@ class MenuService {
             it[vigenteHasta] = req.vigenteHasta?.let { parseDateTime(it) }
             it[activa] = req.activa
         } get PromocionesTable.id
+        guardarComponentesPromocion(id, componentes)
         PromocionesTable.selectAll().where { PromocionesTable.id eq id }.single().toPromocionDto()
     }
 
     suspend fun actualizarPromocion(id: Int, req: PromocionRequest): PromocionDto = dbQuery {
-        validarPromocion(req)
+        val componentes = validarPromocion(req)
         val updated = PromocionesTable.update({ PromocionesTable.id eq id }) {
             it[titulo] = req.titulo.trim()
             it[descripcion] = req.descripcion.trim()
@@ -156,10 +162,21 @@ class MenuService {
             it[activa] = req.activa
         }
         if (updated == 0) throw ApiException(HttpStatusCode.NotFound, "Promoción no encontrada", "PROMO_NOT_FOUND")
+        guardarComponentesPromocion(id, componentes)
         PromocionesTable.selectAll().where { PromocionesTable.id eq id }.single().toPromocionDto()
     }
 
     suspend fun eliminarPromocion(id: Int): MensajeResponse = dbQuery {
+        val enPedidos = PedidoPromocionesTable.selectAll()
+            .where { PedidoPromocionesTable.promocionId eq id }
+            .count() > 0
+        if (enPedidos) {
+            throw ApiException(
+                HttpStatusCode.Conflict,
+                "La promoción ya aparece en pedidos. Desactívala en lugar de eliminarla.",
+                "PROMO_IN_USE",
+            )
+        }
         val deleted = PromocionesTable.deleteWhere { PromocionesTable.id eq id }
         if (deleted == 0) throw ApiException(HttpStatusCode.NotFound, "Promoción no encontrada", "PROMO_NOT_FOUND")
         MensajeResponse("Promoción eliminada")
@@ -302,10 +319,78 @@ class MenuService {
         if (req.stock < 0) throw ApiException(HttpStatusCode.BadRequest, "El stock no puede ser negativo", "VALIDATION_ERROR")
     }
 
-    private fun validarPromocion(req: PromocionRequest) {
+    private fun validarPromocion(req: PromocionRequest): List<Pair<Int, Int>> {
         if (req.titulo.isBlank()) throw ApiException(HttpStatusCode.BadRequest, "El título es requerido", "VALIDATION_ERROR")
-        if (req.precioCombo < 0) throw ApiException(HttpStatusCode.BadRequest, "El precio no puede ser negativo", "VALIDATION_ERROR")
+        if (req.precioCombo <= 0) {
+            throw ApiException(HttpStatusCode.BadRequest, "El precio del combo debe ser mayor que 0", "VALIDATION_ERROR")
+        }
+        if (req.componentes.isEmpty()) {
+            throw ApiException(HttpStatusCode.BadRequest, "La promoción debe incluir al menos un producto", "VALIDATION_ERROR")
+        }
+        val normalizados = req.componentes
+            .groupBy { it.productoId }
+            .map { (productoId, lista) -> productoId to lista.sumOf { it.cantidad } }
+        if (normalizados.any { it.second <= 0 }) {
+            throw ApiException(HttpStatusCode.BadRequest, "La cantidad de cada componente debe ser mayor a 0", "INVALID_QUANTITY")
+        }
+        val productos = ProductosTable.selectAll()
+            .where { ProductosTable.id inList normalizados.map { it.first } }
+            .associateBy { it[ProductosTable.id] }
+        if (productos.size != normalizados.size) {
+            throw ApiException(HttpStatusCode.BadRequest, "Uno o más productos de la promoción no existen", "PRODUCT_NOT_FOUND")
+        }
+        var precioNormal = BigDecimal.ZERO
+        normalizados.forEach { (productoId, cantidad) ->
+            val p = productos[productoId]!!
+            precioNormal = precioNormal + p[ProductosTable.precio].multiply(BigDecimal.valueOf(cantidad.toLong()))
+        }
+        if (BigDecimal.valueOf(req.precioCombo) > precioNormal) {
+            throw ApiException(
+                HttpStatusCode.BadRequest,
+                "El precio del combo no puede superar el precio normal (${precioNormal.toDouble()})",
+                "INVALID_PROMO_PRICE",
+            )
+        }
+        return normalizados
     }
+
+    private fun guardarComponentesPromocion(promocionId: Int, componentes: List<Pair<Int, Int>>) {
+        PromocionProductosTable.deleteWhere { PromocionProductosTable.promocionId eq promocionId }
+        componentes.forEach { (productoId, cantidad) ->
+            PromocionProductosTable.insert {
+                it[PromocionProductosTable.promocionId] = promocionId
+                it[PromocionProductosTable.productoId] = productoId
+                it[PromocionProductosTable.cantidad] = cantidad
+            }
+        }
+    }
+
+    private fun componentesDePromocion(promocionId: Int): List<PromocionComponenteDto> =
+        (PromocionProductosTable innerJoin ProductosTable)
+            .select(
+                PromocionProductosTable.productoId,
+                ProductosTable.nombre,
+                PromocionProductosTable.cantidad,
+                ProductosTable.precio,
+                ProductosTable.tiempoPreparacion,
+                ProductosTable.empaquetado,
+                ProductosTable.disponible,
+                ProductosTable.stock,
+            )
+            .where { PromocionProductosTable.promocionId eq promocionId }
+            .orderBy(PromocionProductosTable.productoId)
+            .map { row ->
+                PromocionComponenteDto(
+                    productoId = row[PromocionProductosTable.productoId],
+                    nombreProducto = row[ProductosTable.nombre],
+                    cantidad = row[PromocionProductosTable.cantidad],
+                    precioUnitario = row[ProductosTable.precio].toDouble(),
+                    tiempoPreparacion = row[ProductosTable.tiempoPreparacion],
+                    empaquetado = row[ProductosTable.empaquetado],
+                    disponible = row[ProductosTable.disponible],
+                    stock = row[ProductosTable.stock],
+                )
+            }
 
     private fun asegurarCategoriaExiste(categoriaId: Int) {
         val exists = CategoriasTable.selectAll().where { CategoriasTable.id eq categoriaId }.count() > 0
@@ -326,12 +411,21 @@ class MenuService {
         tiempoPreparacion = this[ProductosTable.tiempoPreparacion],
     )
 
-    private fun ResultRow.toPromocionDto(): PromocionDto = PromocionDto(
-        id = this[PromocionesTable.id],
-        titulo = this[PromocionesTable.titulo],
-        descripcion = this[PromocionesTable.descripcion],
-        precioCombo = this[PromocionesTable.precioCombo].toDouble(),
-        vigenteHasta = this[PromocionesTable.vigenteHasta]?.toUtcIsoString(),
-        activa = this[PromocionesTable.activa],
-    )
+    private fun ResultRow.toPromocionDto(): PromocionDto {
+        val promoId = this[PromocionesTable.id]
+        val componentes = componentesDePromocion(promoId)
+        val precioNormal = componentes.sumOf { it.precioUnitario * it.cantidad }
+        val precioCombo = this[PromocionesTable.precioCombo].toDouble()
+        return PromocionDto(
+            id = promoId,
+            titulo = this[PromocionesTable.titulo],
+            descripcion = this[PromocionesTable.descripcion],
+            precioCombo = precioCombo,
+            vigenteHasta = this[PromocionesTable.vigenteHasta]?.toUtcIsoString(),
+            activa = this[PromocionesTable.activa],
+            componentes = componentes,
+            precioNormalTotal = precioNormal,
+            ahorro = (precioNormal - precioCombo).coerceAtLeast(0.0),
+        )
+    }
 }

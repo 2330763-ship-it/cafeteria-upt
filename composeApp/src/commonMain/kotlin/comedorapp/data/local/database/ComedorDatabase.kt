@@ -10,7 +10,10 @@ import comedorapp.data.local.dao.UsuarioDao
 import comedorapp.data.local.entity.CategoriaEntity
 import comedorapp.data.local.entity.PedidoEntity
 import comedorapp.data.local.entity.PedidoProductoEntity
+import comedorapp.data.local.entity.PedidoPromocionComponenteEntity
+import comedorapp.data.local.entity.PedidoPromocionEntity
 import comedorapp.data.local.entity.ProductoEntity
+import comedorapp.data.local.entity.PromocionComponenteEntity
 import comedorapp.data.local.entity.PromocionEntity
 import comedorapp.data.local.entity.UsuarioEntity
 
@@ -20,10 +23,13 @@ import comedorapp.data.local.entity.UsuarioEntity
         CategoriaEntity::class,
         ProductoEntity::class,
         PromocionEntity::class,
+        PromocionComponenteEntity::class,
         PedidoEntity::class,
         PedidoProductoEntity::class,
+        PedidoPromocionEntity::class,
+        PedidoPromocionComponenteEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @ConstructedBy(ComedorDatabaseConstructor::class)

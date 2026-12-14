@@ -24,6 +24,7 @@ import comedorapp.shared.Geo
 import comedorapp.shared.MensajePedidoDto
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
+import comedorapp.shared.PedidoPromocionRequest
 import comedorapp.shared.ProductoDto
 import comedorapp.shared.PromocionDto
 import comedorapp.shared.ResenasProductoDto
@@ -864,7 +865,7 @@ class ComedorViewModel(
             carritoError = "${producto.nombre} no está disponible por ahora."
             return
         }
-        val indice = carrito.indexOfFirst { it.producto.id == producto.id }
+        val indice = carrito.indexOfFirst { it.producto?.id == producto.id }
         val actual = if (indice >= 0) carrito[indice].cantidad else 0
         val limite = if (producto.stock > 0) producto.stock else Int.MAX_VALUE
         if (actual >= limite) {
@@ -875,27 +876,95 @@ class ComedorViewModel(
         if (indice >= 0) {
             carrito[indice] = carrito[indice].copy(cantidad = nuevaCantidad)
         } else {
-            carrito.add(CartItem(producto, nuevaCantidad))
+            carrito.add(CartItem(producto = producto, cantidad = nuevaCantidad))
         }
+    }
+
+    /** Valida vigencia, componentes y stock, y agrega (o suma) un combo al carrito. */
+    fun agregarPromocionAlCarrito(promocion: PromocionDto, cantidad: Int = 1): Boolean {
+        carritoError = null
+        if (!promocion.activa) {
+            carritoError = "La promoción '${promocion.titulo}' no está activa."
+            return false
+        }
+        promocion.vigenteHasta?.let { iso ->
+            val fin = runCatching { kotlinx.datetime.Instant.parse(iso) }.getOrNull()
+            if (fin != null && fin <= kotlinx.datetime.Clock.System.now()) {
+                carritoError = "La promoción '${promocion.titulo}' está vencida."
+                return false
+            }
+        }
+        if (promocion.componentes.isEmpty()) {
+            carritoError = "La promoción '${promocion.titulo}' no tiene productos configurados."
+            return false
+        }
+        val indice = carrito.indexOfFirst { it.promocion?.id == promocion.id }
+        val actual = if (indice >= 0) carrito[indice].cantidad else 0
+        val nuevaCantidad = actual + cantidad
+        promocion.componentes.forEach { componente ->
+            if (!componente.disponible) {
+                carritoError = "${componente.nombreProducto} no está disponible por ahora."
+                return false
+            }
+            if (componente.stock > 0) {
+                val necesaria = componente.cantidad * nuevaCantidad
+                if (necesaria > componente.stock) {
+                    carritoError = "No hay stock suficiente de ${componente.nombreProducto} para la promoción."
+                    return false
+                }
+            }
+        }
+        if (indice >= 0) {
+            carrito[indice] = carrito[indice].copy(cantidad = nuevaCantidad)
+        } else {
+            carrito.add(CartItem(promocion = promocion, cantidad = nuevaCantidad))
+        }
+        return true
     }
 
     fun cambiarCantidad(productoId: Int, delta: Int) {
         carritoError = null
-        val indice = carrito.indexOfFirst { it.producto.id == productoId }
+        val indice = carrito.indexOfFirst { it.producto?.id == productoId }
         if (indice < 0) return
         val item = carrito[indice]
+        val producto = item.producto ?: return
         val nuevaCantidad = item.cantidad + delta
         when {
             nuevaCantidad <= 0 -> carrito.removeAt(indice)
-            item.producto.stock > 0 && nuevaCantidad > item.producto.stock ->
-                carritoError = "No hay más stock de ${item.producto.nombre}."
+            producto.stock > 0 && nuevaCantidad > producto.stock ->
+                carritoError = "No hay más stock de ${producto.nombre}."
             else -> carrito[indice] = item.copy(cantidad = nuevaCantidad)
         }
     }
 
+    fun cambiarCantidadPromocion(promocionId: Int, delta: Int) {
+        carritoError = null
+        val indice = carrito.indexOfFirst { it.promocion?.id == promocionId }
+        if (indice < 0) return
+        val item = carrito[indice]
+        val promo = item.promocion ?: return
+        val nuevaCantidad = item.cantidad + delta
+        if (nuevaCantidad <= 0) {
+            carrito.removeAt(indice)
+            return
+        }
+        promo.componentes.forEach { componente ->
+            if (componente.stock > 0 && componente.cantidad * nuevaCantidad > componente.stock) {
+                carritoError = "No hay stock suficiente de ${componente.nombreProducto} para la promoción."
+                return
+            }
+        }
+        carrito[indice] = item.copy(cantidad = nuevaCantidad)
+    }
+
     fun quitarDelCarrito(productoId: Int) {
         carritoError = null
-        carrito.removeAll { it.producto.id == productoId }
+        carrito.removeAll { it.producto?.id == productoId }
+    }
+
+    fun quitarPromocionDelCarrito(promocionId: Int) {
+        carritoError = null
+        carrito.removeAll { it.promocion?.id == promocionId }
     }
 
     fun limpiarErrorCarrito() { carritoError = null }
@@ -906,12 +975,17 @@ class ComedorViewModel(
             carritoError = "Tu carrito está vacío."
             return
         }
-        val items = carrito.map { PedidoItemRequest(productoId = it.producto.id, cantidad = it.cantidad) }
+        val items = carrito.mapNotNull { item ->
+            item.producto?.let { PedidoItemRequest(productoId = it.id, cantidad = item.cantidad) }
+        }
+        val promociones = carrito.mapNotNull { item ->
+            item.promocion?.let { PedidoPromocionRequest(promocionId = it.id, cantidad = item.cantidad) }
+        }
         scope.launch {
             creandoPedido = true
             carritoError = null
             try {
-                val pedido = repository.crearPedido(items)
+                val pedido = repository.crearPedido(items, promociones = promociones)
                 carrito.clear()
                 pedidoActual = UiState.Success(pedido)
                 pedidoRecienCreado = true

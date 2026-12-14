@@ -17,6 +17,7 @@ import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.mindrot.jbcrypt.BCrypt
+import org.slf4j.Logger
 import java.math.BigDecimal
 
 /**
@@ -299,7 +300,61 @@ object SeedData {
                 it[texto] = "En 5 minutos está listo."
                 it[fecha] = now
             }
+
+            backfillComponentesPromocionesEnTx(logger = null)
         }
+    }
+
+    /**
+     * Paso idempotente al arrancar: si una promoción conocida no tiene
+     * componentes, los crea buscando los productos por nombre. Si un producto
+     * no existe, registra un aviso y continúa.
+     */
+    fun asegurarComponentesPromociones(logger: Logger? = null): Int = transaction {
+        backfillComponentesPromocionesEnTx(logger)
+    }
+
+    private fun backfillComponentesPromocionesEnTx(logger: Logger?): Int {
+        val demos = mapOf(
+            "Combo torta de jamón + agua 500 ml" to listOf(
+                "Torta de jamón" to 1,
+                "Botella de agua 500 ml" to 1,
+            ),
+            "Combo hot dog x3 + agua de sabor" to listOf(
+                "Hot dog (3 piezas)" to 1,
+                "Agua de sabor 1/2 L" to 1,
+            ),
+        )
+        var insertados = 0
+        val promociones = PromocionesTable.selectAll().toList()
+        for (promo in promociones) {
+            val promoId = promo[PromocionesTable.id]
+            val titulo = promo[PromocionesTable.titulo]
+            val componentes = demos[titulo] ?: continue
+            val yaTiene = PromocionProductosTable.selectAll()
+                .where { PromocionProductosTable.promocionId eq promoId }
+                .count() > 0
+            if (yaTiene) continue
+
+            for ((nombre, cantidad) in componentes) {
+                val producto = ProductosTable.selectAll()
+                    .where { ProductosTable.nombre eq nombre }
+                    .singleOrNull()
+                if (producto == null) {
+                    logger?.warn(
+                        "Promoción '$titulo': no se encontró el producto '$nombre'; se omite ese componente.",
+                    )
+                    continue
+                }
+                PromocionProductosTable.insert {
+                    it[PromocionProductosTable.promocionId] = promoId
+                    it[productoId] = producto[ProductosTable.id]
+                    it[PromocionProductosTable.cantidad] = cantidad
+                }
+                insertados += 1
+            }
+        }
+        return insertados
     }
 
     /**

@@ -3,9 +3,12 @@ package comedorapp.data.repository
 import comedorapp.data.local.dao.PedidoDao
 import comedorapp.data.local.dao.ProductoDao
 import comedorapp.data.local.dao.UsuarioDao
+import comedorapp.data.local.toComponenteEntities
 import comedorapp.data.local.toDto
 import comedorapp.data.local.toEntity
 import comedorapp.data.local.toItemEntities
+import comedorapp.data.local.toPromocionComponenteEntities
+import comedorapp.data.local.toPromocionEntities
 import comedorapp.data.preferences.UserPreferences
 import comedorapp.data.remote.ApiException
 import comedorapp.data.remote.ApiService
@@ -23,8 +26,12 @@ import comedorapp.shared.LoginRequest
 import comedorapp.shared.MensajePedidoDto
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoItemRequest
+import comedorapp.shared.PedidoProductoDto
+import comedorapp.shared.PedidoPromocionDto
+import comedorapp.shared.PedidoPromocionRequest
 import comedorapp.shared.RegistroRequest
 import comedorapp.shared.ResenasProductoDto
+import comedorapp.shared.TiempoPreparacion
 import comedorapp.shared.UsuarioDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -60,7 +67,11 @@ class ComedorRepository(
         if (categoriaId == null) productoDao.observarProductos().map { list -> list.map { it.toDto() } }
         else productoDao.observarProductosPorCategoria(categoriaId).map { list -> list.map { it.toDto() } }
 
-    fun observarPromociones() = productoDao.observarPromociones().map { list -> list.map { it.toDto() } }
+    fun observarPromociones() =
+        combine(productoDao.observarPromociones(), productoDao.observarComponentesPromociones()) { promos, componentes ->
+            val porPromo = componentes.groupBy { it.promocionId }
+            promos.map { it.toDto(porPromo[it.id].orEmpty()) }
+        }
 
     // ===================== RESEÑAS (requieren conexión) =====================
 
@@ -75,9 +86,37 @@ class ComedorRepository(
         api.asistenteChat(ChatAsistenteRequest(mensaje = mensaje, historial = historial))
 
     fun observarPedidos(): Flow<List<PedidoDto>> =
-        combine(pedidoDao.observarPedidos(), pedidoDao.observarTodosLosItems()) { pedidos, items ->
+        combine(
+            pedidoDao.observarPedidos(),
+            pedidoDao.observarTodosLosItems(),
+            pedidoDao.observarTodasLasPromociones(),
+            pedidoDao.observarTodosLosComponentesPromociones(),
+        ) { pedidos, items, promos, componentes ->
             val itemsPorPedido = items.groupBy { it.pedidoId }
-            pedidos.map { it.toDto(itemsPorPedido[it.id].orEmpty()) }
+            val promosPorPedido = promos.groupBy { it.pedidoId }
+            val componentesPorClave = componentes.groupBy { it.pedidoId to it.promocionId }
+            pedidos.map { pedido ->
+                val promocionesDto = promosPorPedido[pedido.id].orEmpty().map { promo ->
+                    PedidoPromocionDto(
+                        promocionId = promo.promocionId,
+                        nombrePromocion = promo.nombrePromocion,
+                        cantidad = promo.cantidad,
+                        precioUnitario = promo.precioUnitario,
+                        componentes = componentesPorClave[pedido.id to promo.promocionId].orEmpty().map { comp ->
+                            PedidoProductoDto(
+                                productoId = comp.productoId,
+                                nombreProducto = comp.nombreProducto,
+                                cantidad = comp.cantidad,
+                                precioUnitario = comp.precioUnitario,
+                                tiempoPreparacion = runCatching {
+                                    TiempoPreparacion.valueOf(comp.tiempoPreparacion)
+                                }.getOrDefault(TiempoPreparacion.INMEDIATO),
+                            )
+                        },
+                    )
+                }
+                pedido.toDto(itemsPorPedido[pedido.id].orEmpty(), promocionesDto)
+            }
         }
 
     suspend fun refrescarUsuario(): SyncResult = try {
@@ -97,8 +136,10 @@ class ComedorRepository(
         productoDao.guardarCategorias(categorias.map { it.toEntity() })
         productoDao.limpiarProductos()
         productoDao.guardarProductos(productos.map { it.toEntity() })
+        productoDao.limpiarComponentesPromociones()
         productoDao.limpiarPromociones()
         productoDao.guardarPromociones(promociones.map { it.toEntity() })
+        productoDao.guardarComponentesPromociones(promociones.flatMap { it.toComponenteEntities() })
         SyncResult.Ok
     } catch (e: ApiException) {
         if (e.esErrorDeRed) SyncResult.SinConexion() else SyncResult.Error(e.message ?: "Error al actualizar menú")
@@ -107,7 +148,14 @@ class ComedorRepository(
     suspend fun refrescarPedidos(): SyncResult = try {
         val pedidos = api.pedidos()
         val items = pedidos.flatMap { it.toItemEntities() }
-        pedidoDao.reemplazarPedidos(pedidos.map { it.toEntity() }, items)
+        val promos = pedidos.flatMap { it.toPromocionEntities() }
+        val componentes = pedidos.flatMap { it.toPromocionComponenteEntities() }
+        pedidoDao.reemplazarPedidos(
+            pedidos = pedidos.map { it.toEntity() },
+            items = items,
+            promociones = promos,
+            componentesPromociones = componentes,
+        )
         SyncResult.Ok
     } catch (e: ApiException) {
         if (e.esErrorDeRed) SyncResult.SinConexion() else SyncResult.Error(e.message ?: "Error al actualizar pedidos")
@@ -143,13 +191,21 @@ class ComedorRepository(
         usuarioDao.limpiar()
         pedidoDao.limpiarPedidos()
         pedidoDao.limpiarItems()
+        pedidoDao.limpiarPromocionesPedido()
+        pedidoDao.limpiarComponentesPromocionesPedido()
         prefs.clearSession()
     }
 
     // ===================== ESCRITURAS (requieren conexión) =====================
 
-    suspend fun crearPedido(items: List<PedidoItemRequest>, horaRecogida: String? = null): PedidoDto {
-        val pedido = api.crearPedido(CrearPedidoRequest(items = items, horaRecogida = horaRecogida))
+    suspend fun crearPedido(
+        items: List<PedidoItemRequest>,
+        horaRecogida: String? = null,
+        promociones: List<PedidoPromocionRequest> = emptyList(),
+    ): PedidoDto {
+        val pedido = api.crearPedido(
+            CrearPedidoRequest(items = items, horaRecogida = horaRecogida, promociones = promociones),
+        )
         // refrescar para mantener Room consistente
         refrescarPedidos()
         return pedido

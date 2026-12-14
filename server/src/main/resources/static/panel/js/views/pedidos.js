@@ -122,7 +122,7 @@ export function render(contenedor, ctx) {
 
   function firmaDe(nuevos) {
     return JSON.stringify([
-      nuevos.enCurso.map((p) => [p.id, p.estado, p.mensajesNoLeidos, p.total, p.llegada?.fecha, p.limiteRecogida]),
+      nuevos.enCurso.map((p) => [p.id, p.estado, p.mensajesNoLeidos, p.total, p.llegada?.fecha, p.limiteRecogida, p.promociones?.length]),
       nuevos.entregados.map((p) => [p.id, p.estado, p.entregadoEn]),
       nuevos.terminales.map((p) => [p.id, p.estado]),
     ]);
@@ -214,8 +214,9 @@ export function render(contenedor, ctx) {
   }
 
   function tarjetaPedido(pedido, soloLectura) {
-    const maxTiempo = (pedido.items || [])
-      .map((i) => i.tiempoPreparacion)
+    const tiempos = (pedido.items || []).map((i) => i.tiempoPreparacion)
+      .concat((pedido.promociones || []).flatMap((p) => (p.componentes || []).map((c) => c.tiempoPreparacion)));
+    const maxTiempo = tiempos
       .sort((a, b) => (TIEMPO_ORDEN[b] ?? 0) - (TIEMPO_ORDEN[a] ?? 0))[0];
 
     const cuenta = pedido.estado === 'LISTO' && pedido.limiteRecogida
@@ -228,8 +229,16 @@ export function render(contenedor, ctx) {
           h('strong', { class: 'cuenta__valor' }, cuentaRegresiva(pedido.confirmacionExpiraEn)))
         : null;
 
-    const items = (pedido.items || []).map((item) =>
-      h('li', {}, `${item.cantidad}× ${item.nombreProducto}`));
+    const items = (pedido.promociones || []).map((promo) =>
+      h('li', { class: 'pedido-card__combo' },
+        h('strong', {}, `${promo.nombrePromocion} ×${promo.cantidad}`),
+        h('span', {}, ` — ${moneda(promo.precioUnitario * promo.cantidad)}`),
+        (promo.componentes || []).length
+          ? h('div', { class: 'muted' },
+            `Incluye: ${promo.componentes.map((c) => `${c.nombreProducto} ×${c.cantidad}`).join(', ')}`)
+          : null,
+      )).concat((pedido.items || []).map((item) =>
+      h('li', {}, `${item.cantidad}× ${item.nombreProducto}`)));
 
     const acciones = [];
     acciones.push(h('button', {

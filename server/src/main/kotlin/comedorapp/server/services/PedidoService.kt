@@ -23,7 +23,9 @@ class PedidoService(
 ) {
 
     suspend fun crearPedido(usuarioId: Int, req: CrearPedidoRequest): PedidoDto {
-        if (req.items.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, "El pedido debe tener al menos un producto", "EMPTY_ORDER")
+        if (req.items.isEmpty() && req.promociones.isEmpty()) {
+            throw ApiException(HttpStatusCode.BadRequest, "El pedido debe tener al menos un producto o promoción", "EMPTY_ORDER")
+        }
 
         val ahora = ahoraUtc()
         // Verifica reputación/restricción (también aplica recuperación).
@@ -35,32 +37,94 @@ class PedidoService(
             val usuario = UsuariosTable.selectAll().where { UsuariosTable.id eq usuarioId }.singleOrNull()
                 ?: throw ApiException(HttpStatusCode.NotFound, "Usuario no encontrado", "USER_NOT_FOUND")
 
-            // Consolidar items por productoId
+            // Consolidar items y promociones por id
             val cantidades = req.items.groupBy { it.productoId }
                 .mapValues { (_, list) -> list.sumOf { it.cantidad } }
+            val cantidadesPromo = req.promociones.groupBy { it.promocionId }
+                .mapValues { (_, list) -> list.sumOf { it.cantidad } }
 
-            if (cantidades.any { it.value <= 0 }) {
+            if (cantidades.any { it.value <= 0 } || cantidadesPromo.any { it.value <= 0 }) {
                 throw ApiException(HttpStatusCode.BadRequest, "La cantidad debe ser mayor a 0", "INVALID_QUANTITY")
             }
 
-            val productoRows = ProductosTable.selectAll()
-                .where { ProductosTable.id inList cantidades.keys.toList() }
-                .associateBy { it[ProductosTable.id] }
+            val promoRows = if (cantidadesPromo.isNotEmpty()) {
+                PromocionesTable.selectAll()
+                    .where { PromocionesTable.id inList cantidadesPromo.keys.toList() }
+                    .associateBy { it[PromocionesTable.id] }
+            } else {
+                emptyMap()
+            }
+            if (promoRows.size != cantidadesPromo.size) {
+                throw ApiException(HttpStatusCode.BadRequest, "Una o más promociones no existen", "PROMOTION_NOT_FOUND")
+            }
 
-            if (productoRows.size != cantidades.size) {
+            data class ComponentePromo(val productoId: Int, val cantidad: Int)
+            val promocionesValidadas = mutableMapOf<Int, Pair<ResultRow, List<ComponentePromo>>>()
+            cantidadesPromo.forEach { (promoId, _) ->
+                val promo = promoRows[promoId]!!
+                val titulo = promo[PromocionesTable.titulo]
+                if (!promo[PromocionesTable.activa]) {
+                    throw ApiException(HttpStatusCode.BadRequest, "La promoción '$titulo' no está activa", "PROMOTION_INACTIVE")
+                }
+                val vigenteHasta = promo[PromocionesTable.vigenteHasta]
+                if (vigenteHasta != null && vigenteHasta <= ahora) {
+                    throw ApiException(HttpStatusCode.BadRequest, "La promoción '$titulo' está vencida", "PROMOTION_EXPIRED")
+                }
+                val componentes = PromocionProductosTable.selectAll()
+                    .where { PromocionProductosTable.promocionId eq promoId }
+                    .map { ComponentePromo(it[PromocionProductosTable.productoId], it[PromocionProductosTable.cantidad]) }
+                if (componentes.isEmpty()) {
+                    throw ApiException(
+                        HttpStatusCode.BadRequest,
+                        "La promoción '$titulo' no tiene productos configurados",
+                        "PROMOTION_WITHOUT_PRODUCTS",
+                    )
+                }
+                promocionesValidadas[promoId] = promo to componentes
+            }
+
+            // Cantidad total necesaria por producto (productos directos + componentes de combos).
+            val cantidadesProducto = mutableMapOf<Int, Int>()
+            cantidades.forEach { (productoId, cantidad) ->
+                cantidadesProducto[productoId] = (cantidadesProducto[productoId] ?: 0) + cantidad
+            }
+            promocionesValidadas.forEach { (promoId, par) ->
+                val promoQty = cantidadesPromo[promoId]!!
+                par.second.forEach { comp ->
+                    cantidadesProducto[comp.productoId] =
+                        (cantidadesProducto[comp.productoId] ?: 0) + comp.cantidad * promoQty
+                }
+            }
+
+            val productoRows = if (cantidadesProducto.isNotEmpty()) {
+                ProductosTable.selectAll()
+                    .where { ProductosTable.id inList cantidadesProducto.keys.toList() }
+                    .associateBy { it[ProductosTable.id] }
+            } else {
+                emptyMap()
+            }
+            if (productoRows.size != cantidadesProducto.size) {
                 throw ApiException(HttpStatusCode.BadRequest, "Uno o más productos no existen", "PRODUCT_NOT_FOUND")
+            }
+
+            cantidadesProducto.forEach { (productoId, cantidadNecesaria) ->
+                val p = productoRows[productoId]!!
+                if (!p[ProductosTable.disponible]) {
+                    throw ApiException(HttpStatusCode.BadRequest, "El producto '${p[ProductosTable.nombre]}' no está disponible", "PRODUCT_UNAVAILABLE")
+                }
+                if (p[ProductosTable.stock] < cantidadNecesaria) {
+                    throw ApiException(HttpStatusCode.BadRequest, "Stock insuficiente para '${p[ProductosTable.nombre]}'", "INSUFFICIENT_STOCK")
+                }
             }
 
             var total = BigDecimal.ZERO
             cantidades.forEach { (productoId, cantidad) ->
                 val p = productoRows[productoId]!!
-                if (!p[ProductosTable.disponible]) {
-                    throw ApiException(HttpStatusCode.BadRequest, "El producto '${p[ProductosTable.nombre]}' no está disponible", "PRODUCT_UNAVAILABLE")
-                }
-                if (p[ProductosTable.stock] < cantidad) {
-                    throw ApiException(HttpStatusCode.BadRequest, "Stock insuficiente para '${p[ProductosTable.nombre]}'", "INSUFFICIENT_STOCK")
-                }
                 total = total + p[ProductosTable.precio].multiply(BigDecimal.valueOf(cantidad.toLong()))
+            }
+            promocionesValidadas.forEach { (promoId, par) ->
+                val promoQty = cantidadesPromo[promoId]!!
+                total = total + par.first[PromocionesTable.precioCombo].multiply(BigDecimal.valueOf(promoQty.toLong()))
             }
 
             val codigoQr = "PED-${UUID.randomUUID()}"
@@ -73,7 +137,7 @@ class PedidoService(
                 it[creadoEn] = ahora
             } get PedidosTable.id
 
-            cantidades.forEach { (productoId, cantidad) ->
+            cantidadesProducto.forEach { (productoId, cantidad) ->
                 val p = productoRows[productoId]!!
                 PedidoProductosTable.insert {
                     it[PedidoProductosTable.pedidoId] = pedidoId
@@ -86,6 +150,16 @@ class PedidoService(
                     with(SqlExpressionBuilder) {
                         it.update(stock, stock - cantidad)
                     }
+                }
+            }
+
+            promocionesValidadas.forEach { (promoId, par) ->
+                val promoQty = cantidadesPromo[promoId]!!
+                PedidoPromocionesTable.insert {
+                    it[PedidoPromocionesTable.pedidoId] = pedidoId
+                    it[PedidoPromocionesTable.promocionId] = promoId
+                    it[PedidoPromocionesTable.cantidad] = promoQty
+                    it[precio] = par.first[PromocionesTable.precioCombo]
                 }
             }
 
@@ -531,6 +605,54 @@ class PedidoService(
         viewerEsEmpleado: Boolean,
     ): PedidoDto {
         val pedidoId = row[PedidosTable.id]
+        val promociones = (PedidoPromocionesTable innerJoin PromocionesTable)
+            .select(
+                PedidoPromocionesTable.promocionId,
+                PromocionesTable.titulo,
+                PedidoPromocionesTable.cantidad,
+                PedidoPromocionesTable.precio,
+            )
+            .where { PedidoPromocionesTable.pedidoId eq pedidoId }
+            .orderBy(PedidoPromocionesTable.promocionId)
+            .map { promoRow ->
+                val promoId = promoRow[PedidoPromocionesTable.promocionId]
+                val promoCantidad = promoRow[PedidoPromocionesTable.cantidad]
+                val componentes = (PromocionProductosTable innerJoin ProductosTable)
+                    .select(
+                        PromocionProductosTable.productoId,
+                        ProductosTable.nombre,
+                        PromocionProductosTable.cantidad,
+                        ProductosTable.precio,
+                        ProductosTable.tiempoPreparacion,
+                    )
+                    .where { PromocionProductosTable.promocionId eq promoId }
+                    .orderBy(PromocionProductosTable.productoId)
+                    .map { comp ->
+                        PedidoProductoDto(
+                            productoId = comp[PromocionProductosTable.productoId],
+                            nombreProducto = comp[ProductosTable.nombre],
+                            cantidad = comp[PromocionProductosTable.cantidad] * promoCantidad,
+                            precioUnitario = comp[ProductosTable.precio].toDouble(),
+                            tiempoPreparacion = comp[ProductosTable.tiempoPreparacion],
+                        )
+                    }
+                PedidoPromocionDto(
+                    promocionId = promoId,
+                    nombrePromocion = promoRow[PromocionesTable.titulo],
+                    cantidad = promoCantidad,
+                    precioUnitario = promoRow[PedidoPromocionesTable.precio].toDouble(),
+                    componentes = componentes,
+                )
+            }
+
+        // Los componentes de combos ya se muestran dentro de `promociones`; se restan
+        // de `items` para no duplicarlos en la UI. Los pedidos antiguos no tienen combos.
+        val consumidoPorCombos = mutableMapOf<Int, Int>()
+        promociones.forEach { promo ->
+            promo.componentes.forEach { comp ->
+                consumidoPorCombos[comp.productoId] = (consumidoPorCombos[comp.productoId] ?: 0) + comp.cantidad
+            }
+        }
         val items = (PedidoProductosTable innerJoin ProductosTable)
             .select(
                 PedidoProductosTable.productoId,
@@ -540,11 +662,14 @@ class PedidoService(
                 ProductosTable.tiempoPreparacion,
             )
             .where { PedidoProductosTable.pedidoId eq pedidoId }
-            .map {
+            .mapNotNull {
+                val productoId = it[PedidoProductosTable.productoId]
+                val cantidad = it[PedidoProductosTable.cantidad] - (consumidoPorCombos[productoId] ?: 0)
+                if (cantidad <= 0) return@mapNotNull null
                 PedidoProductoDto(
-                    productoId = it[PedidoProductosTable.productoId],
+                    productoId = productoId,
                     nombreProducto = it[ProductosTable.nombre],
-                    cantidad = it[PedidoProductosTable.cantidad],
+                    cantidad = cantidad,
                     precioUnitario = it[PedidoProductosTable.precio].toDouble(),
                     tiempoPreparacion = it[ProductosTable.tiempoPreparacion],
                 )
@@ -577,6 +702,7 @@ class PedidoService(
             limiteRecogida = row[PedidosTable.limiteRecogida]?.toUtcIsoString(),
             entregadoEn = row[PedidosTable.entregadoEn]?.toUtcIsoString(),
             items = items,
+            promociones = promociones,
             llegada = llegada,
             mensajesNoLeidos = ChatUnread.contarEnTx(pedidoId, viewerId, viewerEsEmpleado),
         )

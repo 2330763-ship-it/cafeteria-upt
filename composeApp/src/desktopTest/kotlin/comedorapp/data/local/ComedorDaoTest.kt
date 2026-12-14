@@ -6,7 +6,11 @@ import comedorapp.data.local.database.ComedorDatabase
 import comedorapp.data.local.entity.CategoriaEntity
 import comedorapp.data.local.entity.PedidoEntity
 import comedorapp.data.local.entity.PedidoProductoEntity
+import comedorapp.data.local.entity.PedidoPromocionComponenteEntity
+import comedorapp.data.local.entity.PedidoPromocionEntity
 import comedorapp.data.local.entity.ProductoEntity
+import comedorapp.data.local.entity.PromocionComponenteEntity
+import comedorapp.data.local.entity.PromocionEntity
 import comedorapp.data.local.entity.UsuarioEntity
 import comedorapp.data.local.toDto
 import comedorapp.data.local.toEntity
@@ -189,5 +193,54 @@ class ComedorDaoTest {
         // Valor desconocido en DB no rompe (fallback seguro)
         val desconocido = ProductoEntity(6, 1, "X", "", 1.0, tiempoPreparacion = "RARO").toDto()
         assertEquals(TiempoPreparacion.INMEDIATO, desconocido.tiempoPreparacion)
+    }
+
+    @Test
+    fun promocionesYPedidos_conComponentesSeGuardanYReconstruyen() = runTest {
+        val productoDao = db.productoDao()
+        val pedidoDao = db.pedidoDao()
+        productoDao.guardarPromociones(
+            listOf(
+                PromocionEntity(
+                    id = 1, titulo = "Combo torta", descripcion = "", precioCombo = 35.0,
+                    precioNormalTotal = 40.0, ahorro = 5.0,
+                ),
+            ),
+        )
+        productoDao.guardarComponentesPromociones(
+            listOf(
+                PromocionComponenteEntity(1, 9, "Torta de jamón", 1, 30.0, "INMEDIATO"),
+                PromocionComponenteEntity(1, 59, "Botella de agua 500 ml", 1, 10.0, "INMEDIATO"),
+            ),
+        )
+        val promo = productoDao.observarPromociones().first().single()
+        val componentes = productoDao.observarComponentesPromociones().first().filter { it.promocionId == promo.id }
+        val promoDto = promo.toDto(componentes)
+        assertEquals(2, promoDto.componentes.size)
+        assertEquals(40.0, promoDto.precioNormalTotal)
+
+        pedidoDao.reemplazarPedidos(
+            pedidos = listOf(
+                PedidoEntity(
+                    id = 10, usuarioId = 1, nombreUsuario = "Ana", estado = "ENTREGADO",
+                    total = 35.0, creadoEn = "2026-03-01T10:00:00Z", codigoQr = "qr-10",
+                ),
+            ),
+            items = emptyList(),
+            promociones = listOf(
+                PedidoPromocionEntity(10, 1, "Combo torta", 1, 35.0),
+            ),
+            componentesPromociones = listOf(
+                PedidoPromocionComponenteEntity(10, 1, 9, "Torta de jamón", 1, 30.0, "INMEDIATO"),
+                PedidoPromocionComponenteEntity(10, 1, 59, "Botella de agua 500 ml", 1, 10.0, "INMEDIATO"),
+            ),
+        )
+        val pedido = pedidoDao.observarPedidos().first().single()
+        val promosPedido = pedidoDao.observarTodasLasPromociones().first()
+        val compsPedido = pedidoDao.observarTodosLosComponentesPromociones().first()
+        val promoPedido = promosPedido.single()
+        assertEquals("Combo torta", promoPedido.nombrePromocion)
+        assertEquals(2, compsPedido.count { it.promocionId == promoPedido.promocionId && it.pedidoId == pedido.id })
+        assertTrue(compsPedido.any { it.nombreProducto == "Torta de jamón" })
     }
 }

@@ -85,12 +85,21 @@ fun CarritoScreen(
                 }
             }
 
-            items(vm.carrito, key = { it.producto.id }) { item ->
+            items(vm.carrito, key = { it.clave }) { item ->
                 CartItemCard(
                     item = item,
-                    onMenos = { vm.cambiarCantidad(item.producto.id, -1) },
-                    onMas = { vm.cambiarCantidad(item.producto.id, +1) },
-                    onQuitar = { vm.quitarDelCarrito(item.producto.id) },
+                    onMenos = {
+                        if (item.esPromocion) vm.cambiarCantidadPromocion(item.promocion!!.id, -1)
+                        else vm.cambiarCantidad(item.producto!!.id, -1)
+                    },
+                    onMas = {
+                        if (item.esPromocion) vm.cambiarCantidadPromocion(item.promocion!!.id, +1)
+                        else vm.cambiarCantidad(item.producto!!.id, +1)
+                    },
+                    onQuitar = {
+                        if (item.esPromocion) vm.quitarPromocionDelCarrito(item.promocion!!.id)
+                        else vm.quitarDelCarrito(item.producto!!.id)
+                    },
                 )
             }
         }
@@ -114,7 +123,7 @@ fun CarritoScreen(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                val tiempoMax = vm.carrito.map { it.producto.tiempoPreparacion }.maxTiempo()
+                val tiempoMax = vm.carrito.mapNotNull { it.tiempoPreparacion }.maxTiempo()
                 if (tiempoMax != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -156,13 +165,26 @@ private fun CartItemCard(
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.producto.nombre,
+                        text = item.nombre,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (item.esPromocion) {
+                        Text(
+                            text = "Combo: " + item.promocion!!.componentes.joinToString(", ") {
+                                "${it.nombreProducto} x${it.cantidad}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
-                        text = "${item.producto.precio.aMoneda()} c/u",
+                        text = if (item.esPromocion) {
+                            "Combo a ${item.precioUnitario.aMoneda()} c/u"
+                        } else {
+                            "${item.precioUnitario.aMoneda()} c/u"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -170,7 +192,7 @@ private fun CartItemCard(
                 IconButton(onClick = onQuitar) {
                     Icon(
                         imageVector = Icons.Filled.Delete,
-                        contentDescription = "Quitar ${item.producto.nombre}",
+                        contentDescription = "Quitar ${item.nombre}",
                         tint = MaterialTheme.colorScheme.error,
                     )
                 }

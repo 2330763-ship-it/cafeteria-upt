@@ -32,10 +32,16 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,6 +60,7 @@ import comedorapp.ui.components.LoadingState
 import comedorapp.ui.components.TiempoPreparacionBadge
 
 /** Pantalla de menú: promociones, chips de categorías y productos. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MenuScreen(
     vm: ComedorViewModel,
@@ -64,6 +71,7 @@ fun MenuScreen(
 ) {
     val categorias = (vm.categorias as? UiState.Success)?.data.orEmpty()
     val iconoPorCategoria = categorias.associate { it.id to iconoParaCategoria(it.nombre) }
+    var promoSeleccionada by remember { mutableStateOf<PromocionDto?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -106,7 +114,7 @@ fun MenuScreen(
         }
 
         item(key = "asistente") { AsistenteBanner(onAbrirAsistente) }
-        item(key = "promociones") { PromocionesSection(vm) }
+        item(key = "promociones") { PromocionesSection(vm, onPromoClick = { promoSeleccionada = it }) }
         item(key = "categorias") { CategoriasSection(vm) }
 
         item(key = "titulo-productos") {
@@ -154,6 +162,117 @@ fun MenuScreen(
                 }
         }
     }
+
+    promoSeleccionada?.let { promo ->
+        ModalBottomSheet(onDismissRequest = { promoSeleccionada = null }) {
+            PromocionDetalleContenido(
+                promo = promo,
+                vm = vm,
+                onAgregado = { promoSeleccionada = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PromocionDetalleContenido(
+    promo: PromocionDto,
+    vm: ComedorViewModel,
+    onAgregado: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(promo.titulo, style = MaterialTheme.typography.titleLarge)
+        if (promo.descripcion.isNotBlank()) {
+            Text(
+                text = promo.descripcion,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text("Incluye", style = MaterialTheme.typography.titleSmall)
+        if (promo.componentes.isEmpty()) {
+            Text(
+                text = "Esta promoción todavía no tiene productos configurados.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        } else {
+            promo.componentes.forEach { componente ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${componente.nombreProducto} x${componente.cantidad}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = (componente.precioUnitario * componente.cantidad).aMoneda(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        HorizontalDivider()
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Precio normal", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(promo.precioNormalTotal.aMoneda(), style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Precio del combo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(
+                text = promo.precioCombo.aMoneda(),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        if (promo.ahorro > 0.0) {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Ahorras ${promo.ahorro.aMoneda()}",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+        promo.vigenteHasta?.let {
+            Text(
+                text = "Vigente hasta ${it.fechaCorta()}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        vm.carritoError?.let { mensaje ->
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = mensaje,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+        Button(
+            onClick = {
+                if (vm.agregarPromocionAlCarrito(promo)) onAgregado()
+            },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
+            Text("Agregar al carrito")
+        }
+    }
 }
 
 @Composable
@@ -188,7 +307,7 @@ private fun AsistenteBanner(onAbrir: () -> Unit) {
 }
 
 @Composable
-private fun PromocionesSection(vm: ComedorViewModel) {
+private fun PromocionesSection(vm: ComedorViewModel, onPromoClick: (PromocionDto) -> Unit) {
     when (val estado = vm.promociones) {
         is UiState.Loading -> RowProgress("Cargando promociones...")
         is UiState.Failure -> InlineError(estado.message) { vm.recargarPromociones() }
@@ -204,7 +323,7 @@ private fun PromocionesSection(vm: ComedorViewModel) {
                     Text("Promociones", style = MaterialTheme.typography.titleLarge)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(estado.data, key = { it.id }) { promo ->
-                            PromoCard(promo)
+                            PromoCard(promo, onClick = { onPromoClick(promo) })
                         }
                     }
                 }
@@ -214,8 +333,8 @@ private fun PromocionesSection(vm: ComedorViewModel) {
 }
 
 @Composable
-private fun PromoCard(promo: PromocionDto) {
-    Card(modifier = Modifier.width(270.dp)) {
+private fun PromoCard(promo: PromocionDto, onClick: () -> Unit) {
+    Card(modifier = Modifier.width(270.dp).clickable(onClick = onClick)) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -248,12 +367,32 @@ private fun PromoCard(promo: PromocionDto) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (promo.componentes.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = promo.componentes.joinToString(", ") { "${it.nombreProducto} x${it.cantidad}" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = promo.precioCombo.aMoneda(),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = promo.precioCombo.aMoneda(),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (promo.ahorro > 0.0) {
+                    Text(
+                        text = "Ahorras ${promo.ahorro.aMoneda()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+            }
             promo.vigenteHasta?.let {
                 Text(
                     text = "Vigente hasta ${it.fechaCorta()}",
@@ -261,6 +400,12 @@ private fun PromoCard(promo: PromocionDto) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Toca para ver el detalle",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

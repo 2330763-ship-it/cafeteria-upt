@@ -71,7 +71,7 @@ fun ReputacionEstado.etiqueta(): String = when (this) {
 fun List<TiempoPreparacion>.maxTiempo(): TiempoPreparacion? =
     this.maxByOrNull { it.minutosMax }
 
-/** Resumen corto y legible de los artículos de un pedido. */
+/** Resumen corto y legible de los artículos/combos de un pedido. */
 fun List<PedidoProductoDto>.resumenArticulos(maxVisibles: Int = 2): String {
     if (isEmpty()) return "Sin artículos"
     val visibles = take(maxVisibles).joinToString(", ") { "${it.nombreProducto} x${it.cantidad}" }
@@ -79,4 +79,22 @@ fun List<PedidoProductoDto>.resumenArticulos(maxVisibles: Int = 2): String {
     return if (restantes > 0) "$visibles +$restantes más" else visibles
 }
 
-fun PedidoDto.cantidadArticulos(): Int = items.sumOf { it.cantidad }
+fun PedidoDto.resumenArticulos(maxVisibles: Int = 2): String {
+    val lineas = promociones.map { "${it.nombrePromocion} x${it.cantidad}" } +
+        items.map { "${it.nombreProducto} x${it.cantidad}" }
+    if (lineas.isEmpty()) return "Sin artículos"
+    val visibles = lineas.take(maxVisibles).joinToString(", ")
+    val restantes = lineas.size - maxVisibles
+    return if (restantes > 0) "$visibles +$restantes más" else visibles
+}
+
+fun PedidoDto.cantidadArticulos(): Int =
+    items.sumOf { it.cantidad } + promociones.sumOf { promo ->
+        if (promo.componentes.isNotEmpty()) promo.componentes.sumOf { it.cantidad }
+        else promo.cantidad
+    }
+
+fun PedidoDto.tiempoPreparacionMax(): TiempoPreparacion? =
+    (items.map { it.tiempoPreparacion } +
+        promociones.flatMap { promo -> promo.componentes.map { it.tiempoPreparacion } })
+        .maxTiempo()

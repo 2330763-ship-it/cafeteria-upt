@@ -36,8 +36,8 @@ import androidx.compose.ui.unit.dp
 import comedorapp.models.aMoneda
 import comedorapp.models.cantidadArticulos
 import comedorapp.models.fechaCorta
-import comedorapp.models.maxTiempo
 import comedorapp.models.resumenArticulos
+import comedorapp.models.tiempoPreparacionMax
 import comedorapp.platform.PlatformBackHandler
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
@@ -104,7 +104,7 @@ fun EmpleadoPedidoDetalleScreen(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = pedido.items.resumenArticulos(),
+                    text = pedido.resumenArticulos(),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -119,6 +119,29 @@ fun EmpleadoPedidoDetalleScreen(
                 HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
 
+                pedido.promociones.forEach { promo ->
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "${promo.nombrePromocion} x${promo.cantidad}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = (promo.precioUnitario * promo.cantidad).aMoneda(),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        if (promo.componentes.isNotEmpty()) {
+                            Text(
+                                text = "Incluye: " + promo.componentes.joinToString(", ") { "${it.nombreProducto} x${it.cantidad}" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 pedido.items.forEach { item ->
                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                         Text(
@@ -146,7 +169,7 @@ fun EmpleadoPedidoDetalleScreen(
                     )
                 }
 
-                val tiempoMax = pedido.items.map { it.tiempoPreparacion }.maxTiempo()
+                val tiempoMax = pedido.tiempoPreparacionMax()
                 if (tiempoMax != null) {
                     Spacer(Modifier.height(8.dp))
                     Row(

@@ -610,3 +610,13 @@ dialog.modal::backdrop { background: rgba(20, 10, 5, 0.55); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.promo-card__componentes ul { margin: 4px 0 0; padding-left: 18px; }
+.promo-componentes { display: grid; gap: 8px; margin-top: 8px; }
+.promo-componentes__titulo { font-weight: 600; }
+.promo-componentes__columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.promo-componentes__disponibles, .promo-componentes__seleccionados { max-height: 220px; overflow-y: auto; display: grid; gap: 6px; margin-top: 6px; }
+.fila-componente { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fila-componente__nombre { flex: 1 1 140px; }
+.fila-componente input[type='number'] { width: 70px; }
+.pedido-card__combo { margin-bottom: 4px; }

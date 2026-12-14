@@ -116,18 +116,47 @@ Elimina producto. Si ya aparece en algún pedido responde `409 PRODUCT_IN_USE` c
 ```
 
 ### GET /promociones
-Lista promociones.
+Lista promociones con sus componentes, precio normal total y ahorro:
+```json
+[
+  {
+    "id": 1,
+    "titulo": "Combo torta de jamón + agua 500 ml",
+    "descripcion": "...",
+    "precioCombo": 35.0,
+    "vigenteHasta": "2026-12-31T23:59:59Z",
+    "activa": true,
+    "componentes": [
+      { "productoId": 9, "nombreProducto": "Torta de jamón", "cantidad": 1, "precioUnitario": 30.0, "tiempoPreparacion": "INMEDIATO", "empaquetado": false, "disponible": true, "stock": 50 }
+    ],
+    "precioNormalTotal": 40.0,
+    "ahorro": 5.0
+  }
+]
+```
+Los componentes se guardan en la tabla nueva `promocion_productos` (`promocion_id`, `producto_id`, `cantidad`). Al arrancar, un paso idempotente completa los componentes de los dos combos demo existentes buscando los productos por nombre.
 
 ### POST /promociones (auth EMPLEADO)
 ```json
-{ "titulo": "Combo Desayuno", "descripcion": "...", "precioCombo": 48.0, "vigenteHasta": "2026-12-31T23:59:59", "activa": true }
+{
+  "titulo": "Combo Desayuno",
+  "descripcion": "...",
+  "precioCombo": 35.0,
+  "vigenteHasta": "2026-12-31T23:59:59Z",
+  "activa": true,
+  "componentes": [
+    { "productoId": 9, "cantidad": 1 },
+    { "productoId": 59, "cantidad": 1 }
+  ]
+}
 ```
+Reglas: el título es obligatorio, `componentes` debe tener al menos un producto existente con cantidad > 0, `precioCombo` debe ser mayor que 0 y no puede superar la suma de precios normales de los componentes (`400 INVALID_PROMO_PRICE`).
 
 ### PUT /promociones/{id} (auth EMPLEADO)
-Actualiza promoción.
+Actualiza promoción y reemplaza sus componentes con las mismas validaciones que POST.
 
 ### DELETE /promociones/{id} (auth EMPLEADO)
-Elimina promoción.
+Elimina promoción. Si ya aparece en algún pedido responde `409 PROMO_IN_USE`; desactívala en lugar de eliminarla.
 
 ## Reseñas de productos (auth)
 
@@ -165,21 +194,24 @@ Reglas:
 ## Pedidos (estudiante, auth)
 
 ### POST /pedidos
-Crea pedido (estado inicial `PENDIENTE_CONFIRMACION`).
+Crea pedido (estado inicial `PENDIENTE_CONFIRMACION`). Acepta productos individuales, combos o una mezcla:
 ```json
 {
   "items": [{ "productoId": 1, "cantidad": 2 }, { "productoId": 5, "cantidad": 1 }],
+  "promociones": [{ "promocionId": 1, "cantidad": 1 }],
   "horaRecogida": "2026-05-13T14:30:00Z"
 }
 ```
-`horaRecogida` es opcional y se interpreta como UTC si no trae offset.
+`items` y `promociones` son opcionales por separado, pero al menos uno debe tener líneas. `horaRecogida` es opcional y se interpreta como UTC si no trae offset.
 Reglas:
-- Valida existencia, disponibilidad y stock.
-- Calcula total con precios actuales y guarda precio histórico por item.
-- Descuenta stock al crear.
+- Valida existencia, disponibilidad y stock de los productos y de todos los componentes de cada combo.
+- La promoción debe existir, estar activa y no vencida (`PROMOTION_NOT_FOUND`, `PROMOTION_INACTIVE`, `PROMOTION_EXPIRED`, `PROMOTION_WITHOUT_PRODUCTS`).
+- Descuenta el stock de los componentes de cada combo multiplicado por la cantidad de combos.
+- El precio de cada combo es `precioCombo` (si es menor que la suma normal, el total del pedido refleja el ahorro). Guarda los componentes en `pedido_productos` y la relación en la tabla nueva `pedido_promociones` (`pedido_id`, `promocion_id`, `cantidad`, `precio`).
 - Genera `codigoQr` único.
 - Rechaza si el usuario está `RESTRINGIDO` (dentro de los 7 días) o `SOLO_PRESENCIAL` (`403`).
 - Aplica recuperación automática a `NORMAL` si ya pasaron 30 días sin incumplimientos.
+- Los pedidos anteriores (sin filas en `pedido_promociones`) se devuelven igual que antes.
 
 ### GET /pedidos
 Lista pedidos del usuario autenticado (más recientes primero).
@@ -188,6 +220,7 @@ Cada `PedidoDto` incluye:
 - `creadoEn`, `confirmadoEn`, `confirmacionExpiraEn`, `limiteRecogida`, `entregadoEn` y `horaRecogida` como ISO-8601 UTC con `Z`.
 - `confirmacionExpiraEn = creadoEn + CONFIRMACION_MINUTOS` (lo calcula el servidor).
 - `limiteRecogida = momento en que pasa a LISTO + LIMITE_RECOGIDA_MINUTOS`.
+- `promociones`: lista de combos del pedido (`promocionId`, `nombrePromocion`, `cantidad`, `precioUnitario` y `componentes`). Los componentes de los combos no se repiten en `items`; los pedidos antiguos tienen `promociones: []` y sus `items` no cambian.
 - `llegada`: objeto `LlegadaDto` (`latitud`, `longitud`, `distanciaMetros`, `fecha`) o `null` si el estudiante aún no marca "Ya llegué".
 - `mensajesNoLeidos`: mensajes de chat de la otra parte que el usuario que consulta aún no ha leído en ese pedido.
 
