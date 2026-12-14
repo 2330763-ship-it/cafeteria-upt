@@ -34,8 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import comedorapp.models.aMoneda
+import comedorapp.models.cantidadArticulos
 import comedorapp.models.fechaCorta
 import comedorapp.models.maxTiempo
+import comedorapp.models.resumenArticulos
+import comedorapp.platform.PlatformBackHandler
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
 import comedorapp.ui.ComedorViewModel
@@ -51,6 +54,7 @@ fun EmpleadoPedidoDetalleScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PlatformBackHandler(onBack = onBack)
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -97,6 +101,19 @@ fun EmpleadoPedidoDetalleScreen(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = pedido.items.resumenArticulos(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val cantidadArticulos = pedido.cantidadArticulos()
+                Text(
+                    text = if (cantidadArticulos == 1) "1 artículo" else "$cantidadArticulos artículos",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider()

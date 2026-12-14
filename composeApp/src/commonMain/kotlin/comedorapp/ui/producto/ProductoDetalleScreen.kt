@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import comedorapp.models.aMoneda
 import comedorapp.models.fechaCorta
+import comedorapp.platform.PlatformBackHandler
 import comedorapp.shared.ResenaDto
 import comedorapp.shared.ResenasProductoDto
 import comedorapp.shared.ProductoDto
@@ -67,6 +68,7 @@ fun ProductoDetalleScreen(
     vm: ComedorViewModel,
     onBack: () -> Unit,
 ) {
+    PlatformBackHandler(onBack = onBack)
     var cantidad by remember { mutableStateOf(1) }
     var agregado by remember { mutableStateOf(false) }
     val maximo = if (producto.stock > 0) producto.stock else Int.MAX_VALUE

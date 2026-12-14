@@ -32,7 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import comedorapp.models.UiState
 import comedorapp.models.aMoneda
+import comedorapp.models.cantidadArticulos
 import comedorapp.models.fechaCorta
+import comedorapp.models.resumenArticulos
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
 import comedorapp.ui.ComedorViewModel
@@ -141,8 +143,14 @@ private fun PedidoEmpleadoCard(pedido: PedidoDto, onClick: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(6.dp))
+            Text(
+                text = pedido.items.resumenArticulos(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val articulos = pedido.items.sumOf { it.cantidad }
+                val articulos = pedido.cantidadArticulos()
                 Text(
                     text = if (articulos == 1) "1 artículo" else "$articulos artículos",
                     style = MaterialTheme.typography.bodySmall,

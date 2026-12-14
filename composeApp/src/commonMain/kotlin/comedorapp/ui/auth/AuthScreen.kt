@@ -250,7 +250,7 @@ fun AuthScreen(vm: ComedorViewModel) {
 
             Spacer(Modifier.height(20.dp))
             Text(
-                text = "Cuenta demo: alumno1@upt.edu.mx · Alumno123!",
+                text = "Usa tu correo institucional para iniciar sesión o crear tu cuenta.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Person
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import comedorapp.models.fechaCorta
+import comedorapp.platform.versionAplicacion
 import comedorapp.shared.Rol
 import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.components.LoadingState
@@ -117,14 +119,13 @@ fun CuentaScreen(
         ) {
             Row(modifier = Modifier.padding(14.dp)) {
                 Icon(
-                    imageVector = Icons.Filled.Person,
+                    imageVector = Icons.Filled.Lock,
                     contentDescription = null,
                     modifier = Modifier.size(22.dp),
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Sesión temporal: el token se guarda de forma simple en este dispositivo. " +
-                        "En la Fase 4 se migrará a DataStore cifrado.",
+                    text = "Sesión protegida en este dispositivo",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -142,7 +143,7 @@ fun CuentaScreen(
         }
 
         Text(
-            text = "ComedorApp · Fase 5 · notificaciones push",
+            text = "ComedorApp · versión ${versionAplicacion()}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

@@ -51,8 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import comedorapp.models.UiState
 import comedorapp.models.aMoneda
+import comedorapp.models.cantidadArticulos
 import comedorapp.models.fechaCorta
 import comedorapp.models.maxTiempo
+import comedorapp.models.resumenArticulos
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
 import comedorapp.ui.ComedorViewModel
@@ -70,7 +72,7 @@ import kotlinx.datetime.toInstant
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-/** Seguimiento del pedido activo: estado, QR, línea de tiempo y acciones. */
+/** Seguimiento del pedido activo: estado, QR, lÃ­nea de tiempo y acciones. */
 @Composable
 fun PedidoScreen(
     vm: ComedorViewModel,
@@ -98,10 +100,10 @@ fun PedidoScreen(
             if (pedido == null) {
                 EmptyState(
                     titulo = "No tienes un pedido activo",
-                    mensaje = "Cuando realices un pedido podrás seguir su estado y ver tu código de recogida aquí.",
+                    mensaje = "Cuando realices un pedido podrÃ¡s seguir su estado y ver tu cÃ³digo de recogida aquÃ­.",
                     modifier = modifier.fillMaxSize(),
                     icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                    accion = { Button(onClick = onIrAlMenu) { Text("Ir al menú") } },
+                    accion = { Button(onClick = onIrAlMenu) { Text("Ir al menÃº") } },
                 )
             } else {
                 PedidoActivo(pedido = pedido, vm = vm, modifier = modifier)
@@ -156,6 +158,19 @@ private fun PedidoActivo(
                     Text("Recoge antes de: ${it.fechaCorta()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
 
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = pedido.items.resumenArticulos(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val cantidadArticulos = pedido.cantidadArticulos()
+                Text(
+                    text = if (cantidadArticulos == 1) "1 artÃ­culo" else "$cantidadArticulos artÃ­culos",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
@@ -179,7 +194,7 @@ private fun PedidoActivo(
                 if (tiempoMax != null) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Tiempo estimado de preparación:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text("Tiempo estimado de preparaciÃ³n:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         TiempoPreparacionBadge(tiempo = tiempoMax, compacto = true)
                     }
                 }
@@ -189,7 +204,7 @@ private fun PedidoActivo(
         // Cuenta regresiva
         if (pedido.estado == EstadoPedido.PENDIENTE_CONFIRMACION) {
             // El servidor calcula el fin de la ventana en UTC (confirmacionExpiraEn).
-            // Fallback para pedidos antiguos en caché: creadoEn + 5 minutos.
+            // Fallback para pedidos antiguos en cachÃ©: creadoEn + 5 minutos.
             val limiteConfirmacionMs = pedido.confirmacionExpiraEn?.toEpochMillisUtc()
                 ?: pedido.creadoEn?.toEpochMillisUtc()?.plus(5 * 60 * 1000)
             if (limiteConfirmacionMs != null) {
@@ -213,7 +228,7 @@ private fun PedidoActivo(
             }
         }
 
-        // Línea de tiempo
+        // LÃ­nea de tiempo
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Estado del pedido", style = MaterialTheme.typography.titleMedium)
@@ -228,15 +243,15 @@ private fun PedidoActivo(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("¡Tu pedido está listo! Preséntate a recogerlo y muestra tu código.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp), textAlign = TextAlign.Center)
+                Text("Â¡Tu pedido estÃ¡ listo! PresÃ©ntate a recogerlo y muestra tu cÃ³digo.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp), textAlign = TextAlign.Center)
             }
         }
 
         if (pedido.estado == EstadoPedido.PENDIENTE_CONFIRMACION) {
-            Text("Confirma que vas por tu pedido. Si no lo haces a tiempo, se cancelará automáticamente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Confirma que vas por tu pedido. Si no lo haces a tiempo, se cancelarÃ¡ automÃ¡ticamente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (pedido.estado == EstadoPedido.EN_PREPARACION) {
-            Text("Estamos preparando tu pedido. Te avisaremos cuando esté listo.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Estamos preparando tu pedido. Te avisaremos cuando estÃ¡ listo.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         LlegadaEstudianteCard(pedido = pedido, vm = vm)
@@ -248,16 +263,16 @@ private fun PedidoActivo(
             if (pedido.estado.esMostrarQr()) {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Código de recogida", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("CÃ³digo de recogida", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
                         val qr = remember(codigo) { generateQrBitmap(codigo, 512) }
                         if (qr != null) {
-                            Image(bitmap = qr, contentDescription = "Código QR del pedido", modifier = Modifier.size(220.dp))
+                            Image(bitmap = qr, contentDescription = "CÃ³digo QR del pedido", modifier = Modifier.size(220.dp))
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(codigo, fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(6.dp))
-                        Text("Preséntalo al empleado al recoger tu pedido.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                        Text("PresÃ©ntalo al empleado al recoger tu pedido.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -278,7 +293,7 @@ private fun PedidoActivo(
                     onClick = { vm.confirmarPedido(pedido.id) },
                     enabled = !vm.pedidoAccionLoading,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) { Text(if (vm.pedidoAccionLoading) "Confirmando..." else "Voy por él") }
+                ) { Text(if (vm.pedidoAccionLoading) "Confirmando..." else "Voy por Ã©l") }
                 OutlinedButton(
                     onClick = { vm.cancelarPedido(pedido.id) },
                     enabled = !vm.pedidoAccionLoading,
@@ -316,7 +331,7 @@ private fun LlegadaEstudianteCard(pedido: PedidoDto, vm: ComedorViewModel) {
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("¿Ya estás en la cafetería?", style = MaterialTheme.typography.titleMedium)
+                Text("Â¿Ya estÃ¡s en la cafeterÃ­a?", style = MaterialTheme.typography.titleMedium)
             }
 
             if (llegada != null) {
@@ -339,11 +354,11 @@ private fun LlegadaEstudianteCard(pedido: PedidoDto, vm: ComedorViewModel) {
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "El empleado ya sabe que estás aquí.",
+                                text = "El empleado ya sabe que estÃ¡s aquÃ­.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                text = "A ${llegada.distanciaMetros.roundToInt()} m de la cafetería",
+                                text = "A ${llegada.distanciaMetros.roundToInt()} m de la cafeterÃ­a",
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }
@@ -351,14 +366,14 @@ private fun LlegadaEstudianteCard(pedido: PedidoDto, vm: ComedorViewModel) {
                 }
             } else {
                 Text(
-                    text = "Marca tu llegada para que el empleado sepa que ya estás aquí. " +
-                        "El servidor valida tu ubicación con el GPS del teléfono.",
+                    text = "Marca tu llegada para que el empleado sepa que ya estÃ¡s aquÃ­. " +
+                        "El servidor valida tu ubicaciÃ³n con el GPS del telÃ©fono.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 vm.distanciaCafeteriaMetros?.let { distancia ->
                     Text(
-                        text = "Estás a aproximadamente ${distancia.roundToInt()} m de la cafetería.",
+                        text = "EstÃ¡s a aproximadamente ${distancia.roundToInt()} m de la cafeterÃ­a.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -377,13 +392,13 @@ private fun LlegadaEstudianteCard(pedido: PedidoDto, vm: ComedorViewModel) {
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            if (vm.llegadaEnviando || vm.ubicacionLoading) "Obteniendo ubicación..."
-                            else "Ya llegué",
+                            if (vm.llegadaEnviando || vm.ubicacionLoading) "Obteniendo ubicaciÃ³n..."
+                            else "Ya lleguÃ©",
                         )
                     }
                 } else {
                     Text(
-                        text = "La ubicación GPS solo está disponible en la app Android.",
+                        text = "La ubicaciÃ³n GPS solo estÃ¡ disponible en la app Android.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -443,13 +458,13 @@ private fun ChatPedidoCard(pedido: PedidoDto, vm: ComedorViewModel) {
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Chat con la cafetería", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("Chat con la cafeterÃ­a", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (pedido.mensajesNoLeidos > 0) {
                     Badge { Text(pedido.mensajesNoLeidos.toString()) }
                 }
             }
             Text(
-                text = "¿Tienes alguna duda sobre tu pedido? Escríbenos y te responderemos aquí.",
+                text = "Â¿Tienes alguna duda sobre tu pedido? EscrÃ­benos y te responderemos aquÃ­.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -549,8 +564,8 @@ private fun TimelineEstado(actual: EstadoPedido) {
 }
 
 private fun EstadoPedido.etiquetaCorta(): String = when (this) {
-    EstadoPedido.PENDIENTE_CONFIRMACION -> "Pendiente de confirmación"
-    EstadoPedido.EN_PREPARACION -> "En preparación"
+    EstadoPedido.PENDIENTE_CONFIRMACION -> "Pendiente de confirmaciÃ³n"
+    EstadoPedido.EN_PREPARACION -> "En preparaciÃ³n"
     EstadoPedido.LISTO -> "Listo para recoger"
     EstadoPedido.ENTREGADO -> "Entregado"
     EstadoPedido.NO_RECOGIDO -> "No recogido"
@@ -563,6 +578,6 @@ private fun EstadoPedido.esMostrarQr(): Boolean =
 private fun String.toEpochMillisUtc(): Long? = runCatching {
     Instant.parse(this).toEpochMilliseconds()
 }.recoverCatching {
-    // Compatibilidad con respuestas/caché antiguas sin sufijo Z.
+    // Compatibilidad con respuestas/cachÃ© antiguas sin sufijo Z.
     LocalDateTime.parse(this).toInstant(TimeZone.UTC).toEpochMilliseconds()
 }.getOrNull()

@@ -17,7 +17,7 @@ data class DbConfig(
     val user: String,
     val password: String,
     val driver: String = "com.mysql.cj.jdbc.Driver",
-    val jdbcUrl: String = "jdbc:mysql://$host:$port/$database?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=utf8"
+    val jdbcUrl: String = "jdbc:mysql://$host:$port/$database?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci"
 )
 
 object DatabaseFactory {

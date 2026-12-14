@@ -1,6 +1,8 @@
 package comedorapp.models
 
 import comedorapp.shared.EstadoPedido
+import comedorapp.shared.PedidoDto
+import comedorapp.shared.PedidoProductoDto
 import comedorapp.shared.ReputacionEstado
 import comedorapp.shared.TiempoPreparacion
 import kotlinx.datetime.Instant
@@ -68,3 +70,13 @@ fun ReputacionEstado.etiqueta(): String = when (this) {
 
 fun List<TiempoPreparacion>.maxTiempo(): TiempoPreparacion? =
     this.maxByOrNull { it.minutosMax }
+
+/** Resumen corto y legible de los artículos de un pedido. */
+fun List<PedidoProductoDto>.resumenArticulos(maxVisibles: Int = 2): String {
+    if (isEmpty()) return "Sin artículos"
+    val visibles = take(maxVisibles).joinToString(", ") { "${it.nombreProducto} x${it.cantidad}" }
+    val restantes = size - maxVisibles
+    return if (restantes > 0) "$visibles +$restantes más" else visibles
+}
+
+fun PedidoDto.cantidadArticulos(): Int = items.sumOf { it.cantidad }

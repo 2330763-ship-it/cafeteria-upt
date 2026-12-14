@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import comedorapp.models.horaCorta
+import comedorapp.platform.PlatformBackHandler
 import comedorapp.shared.MensajePedidoDto
 import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.components.EmptyState
@@ -64,6 +65,7 @@ fun ChatPedidoScreen(
     onBack: () -> Unit,
 ) {
     val pedido = vm.chatPedido ?: return
+    PlatformBackHandler(onBack = onBack)
     var texto by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val mensajes = vm.mensajesChat

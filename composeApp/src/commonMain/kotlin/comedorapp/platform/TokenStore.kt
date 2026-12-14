@@ -1,10 +1,9 @@
 package comedorapp.platform
 
 /**
- * Almacenamiento temporal del token JWT.
+ * Almacenamiento del token JWT.
  *
- * Nota de arquitectura: en la Fase 3 se usa una solución simple (SharedPreferences en
- * Android y memoria en Desktop). En la Fase 4 se reemplazará por DataStore cifrado.
+ * La implementación usa DataStore con cifrado en Android vía Android Keystore.
  */
 interface TokenStore {
     fun getToken(): String?

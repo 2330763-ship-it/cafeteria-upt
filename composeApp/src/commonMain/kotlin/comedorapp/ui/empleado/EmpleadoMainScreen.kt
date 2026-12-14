@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import comedorapp.platform.PlatformBackHandler
 import comedorapp.push.PushRouter
 import comedorapp.models.UiState
 import comedorapp.ui.ComedorViewModel
@@ -85,6 +86,10 @@ fun EmpleadoMainScreen(vm: ComedorViewModel) {
             onBack = { vm.seleccionarPedidoEmpleado(null) },
         )
         return
+    }
+
+    PlatformBackHandler(enabled = tab != EmpleadoTab.PEDIDOS) {
+        tab = EmpleadoTab.PEDIDOS
     }
 
     val mensajesNoLeidos = (vm.empleadoPedidos as? UiState.Success)

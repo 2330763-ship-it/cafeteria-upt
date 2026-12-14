@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import comedorapp.models.aMoneda
+import comedorapp.platform.PlatformBackHandler
 import comedorapp.shared.ProductoDto
 import comedorapp.ui.ComedorViewModel
 import comedorapp.ui.MensajeAsistente
@@ -75,6 +76,7 @@ fun AsistenteScreen(
     vm: ComedorViewModel,
     onBack: () -> Unit,
 ) {
+    PlatformBackHandler(onBack = onBack)
     var texto by remember { mutableStateOf("") }
     val mensajes = vm.mensajesAsistente
     val listState = rememberLazyListState()

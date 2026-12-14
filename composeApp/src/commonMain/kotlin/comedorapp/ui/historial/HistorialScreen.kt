@@ -1,5 +1,6 @@
 package comedorapp.ui.historial
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,7 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import comedorapp.models.UiState
 import comedorapp.models.aMoneda
+import comedorapp.models.cantidadArticulos
 import comedorapp.models.fechaCorta
+import comedorapp.models.resumenArticulos
 import comedorapp.shared.EstadoPedido
 import comedorapp.shared.PedidoDto
 import comedorapp.shared.PedidoProductoDto
@@ -46,6 +49,7 @@ fun HistorialScreen(
     vm: ComedorViewModel,
     modifier: Modifier = Modifier,
     onCalificarProducto: (PedidoProductoDto) -> Unit = {},
+    onPedidoClick: (PedidoDto) -> Unit = {},
 ) {
     when (val estado = vm.pedidos) {
         is UiState.Loading -> LoadingState(modifier = modifier, mensaje = "Cargando tu historial…")
@@ -82,7 +86,7 @@ fun HistorialScreen(
                         }
                     }
                     items(estado.data, key = { it.id }) { pedido ->
-                        PedidoHistorialCard(pedido, onCalificarProducto)
+                        PedidoHistorialCard(pedido, onCalificarProducto, onClick = { onPedidoClick(pedido) })
                     }
                 }
             }
@@ -93,8 +97,9 @@ fun HistorialScreen(
 private fun PedidoHistorialCard(
     pedido: PedidoDto,
     onCalificarProducto: (PedidoProductoDto) -> Unit,
+    onClick: () -> Unit,
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -113,11 +118,17 @@ private fun PedidoHistorialCard(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            val articulos = pedido.items.sumOf { it.cantidad }
+            Text(
+                text = pedido.items.resumenArticulos(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            val articulos = pedido.cantidadArticulos()
+            Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (articulos == 1) "1 artículo" else "$articulos artículos",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
