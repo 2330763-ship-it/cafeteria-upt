@@ -194,10 +194,15 @@ class FcmService private constructor(
 
         @Serializable
         private data class ServiceAccount(
-            @SerialName("project_id") val projectId: String,
-            @SerialName("client_email") val clientEmail: String,
-            @SerialName("private_key") val privateKey: String,
+            @SerialName("project_id") val projectId: String = "",
+            @SerialName("client_email") val clientEmail: String = "",
+            @SerialName("private_key") val privateKey: String = "",
             @SerialName("token_uri") val tokenUri: String = TOKEN_URI_DEFAULT,
+        )
+
+        private data class CredencialInterpretada(
+            val json: String,
+            val formato: String,
         )
 
         @Serializable
@@ -216,37 +221,35 @@ class FcmService private constructor(
         fun crear(valor: String?, logger: Logger): FcmClient {
             val raw = valor?.trim()
             if (raw.isNullOrBlank()) {
-                logger.warn("FCM deshabilitado: FCM_SERVICE_ACCOUNT_JSON no está definido. El servidor seguirá funcionando sin push.")
+                logger.warn("FCM deshabilitado: FCM_SERVICE_ACCOUNT_JSON no está definido o está vacío. El servidor seguirá funcionando sin push.")
                 return FcmNoConfigurado
             }
 
-            val jsonTexto = if (raw.startsWith("{")) {
-                raw
-            } else {
-                runCatching { File(raw).readText() }.getOrElse { e ->
-                    logger.warn("FCM deshabilitado: no se pudo leer la ruta '$raw' (${e.message}).")
-                    return FcmNoConfigurado
-                }
-            }
+            val credencial = interpretar(raw, logger) ?: return FcmNoConfigurado
 
             val cuenta = runCatching {
-                Json { ignoreUnknownKeys = true }.decodeFromString(ServiceAccount.serializer(), jsonTexto)
+                Json { ignoreUnknownKeys = true }.decodeFromString(ServiceAccount.serializer(), credencial.json)
             }.getOrElse { e ->
                 logger.warn("FCM deshabilitado: el JSON de cuenta de servicio es inválido (${e.message}).")
                 return FcmNoConfigurado
             }
 
-            if (cuenta.projectId.isBlank() || cuenta.clientEmail.isBlank() || cuenta.privateKey.isBlank()) {
-                logger.warn("FCM deshabilitado: la cuenta de servicio no tiene project_id, client_email o private_key.")
+            val faltantes = buildList {
+                if (cuenta.projectId.isBlank()) add("project_id")
+                if (cuenta.clientEmail.isBlank()) add("client_email")
+                if (cuenta.privateKey.isBlank()) add("private_key")
+            }
+            if (faltantes.isNotEmpty()) {
+                logger.warn("FCM deshabilitado: faltan campos obligatorios en la cuenta de servicio: ${faltantes.joinToString(", ")}.")
                 return FcmNoConfigurado
             }
 
             val llave = runCatching { parsearLlavePrivada(cuenta.privateKey) }.getOrElse { e ->
-                logger.warn("FCM deshabilitado: no se pudo interpretar private_key (${e.message}).")
+                logger.warn("FCM deshabilitado: no se pudo interpretar private_key (${e.javaClass.simpleName}).")
                 return FcmNoConfigurado
             }
 
-            logger.info("FCM habilitado para el proyecto '${cuenta.projectId}'.")
+            logger.info("FCM configurado (formato: ${credencial.formato}, proyecto: ${cuenta.projectId}).")
             return FcmService(
                 projectId = cuenta.projectId,
                 clientEmail = cuenta.clientEmail,
@@ -254,6 +257,77 @@ class FcmService private constructor(
                 privateKey = llave,
                 logger = logger,
             )
+        }
+
+        /**
+         * Detecta el formato de la variable: JSON directo, JSON entre comillas externas,
+         * ruta a archivo o contenido Base64. Devuelve `null` (y registra el motivo) si no
+         * es utilizable. Nunca registra el valor recibido para no filtrar la llave.
+         */
+        private fun interpretar(raw: String, logger: Logger): CredencialInterpretada? {
+            // Parece un JSON al que le falta la llave inicial "{" (Railway puede recortarla al pegar).
+            if (raw.startsWith("\"type\"")) {
+                logger.warn(
+                    "FCM deshabilitado: FCM_SERVICE_ACCOUNT_JSON parece recortado " +
+                        "(empieza con \"type\" y le falta la llave inicial \"{\"). " +
+                        "Se recomienda guardar el JSON en Base64 (una sola línea) y pegar ese valor.",
+                )
+                return null
+            }
+
+            if (raw.startsWith("{")) {
+                return CredencialInterpretada(raw, "json")
+            }
+
+            // JSON envuelto en comillas externas, por ejemplo "\"type\": ..." o "\"{\\\"type\\\": ...}\"".
+            if (raw.startsWith("\"")) {
+                val sinComillas = runCatching {
+                    Json.parseToJsonElement(raw).jsonPrimitive.content.trim()
+                }.getOrNull()
+                    ?: if (raw.endsWith("\"") && raw.length >= 2) raw.substring(1, raw.length - 1).trim() else null
+                if (sinComillas != null && sinComillas.startsWith("{")) {
+                    return CredencialInterpretada(sinComillas, "json-entre-comillas")
+                }
+                if (sinComillas != null && sinComillas.startsWith("\"type\"")) {
+                    logger.warn(
+                        "FCM deshabilitado: FCM_SERVICE_ACCOUNT_JSON parece recortado " +
+                            "(empieza con \"type\" y le falta la llave inicial \"{\"). " +
+                            "Se recomienda guardar el JSON en Base64 (una sola línea) y pegar ese valor.",
+                    )
+                    return null
+                }
+                logger.warn("FCM deshabilitado: el valor de FCM_SERVICE_ACCOUNT_JSON está entre comillas pero no contiene un JSON válido.")
+                return null
+            }
+
+            // Ruta a un archivo existente (uso local).
+            val archivo = File(raw)
+            if (archivo.isFile) {
+                val contenido = runCatching { archivo.readText().trim() }.getOrElse {
+                    logger.warn("FCM deshabilitado: no se pudo leer el archivo indicado en FCM_SERVICE_ACCOUNT_JSON.")
+                    return null
+                }
+                return CredencialInterpretada(contenido, "archivo")
+            }
+
+            // Base64 en una sola línea que decodifica a un JSON de cuenta de servicio.
+            val decodificado = runCatching {
+                val limpio = raw.filterNot { it.isWhitespace() }
+                val bytes = Base64.getDecoder().decode(limpio)
+                val texto = String(bytes, StandardCharsets.UTF_8).trim()
+                if (!texto.startsWith("{")) return@runCatching null
+                Json.parseToJsonElement(texto)
+                texto
+            }.getOrNull()
+            if (decodificado != null) {
+                return CredencialInterpretada(decodificado, "base64")
+            }
+
+            logger.warn(
+                "FCM deshabilitado: FCM_SERVICE_ACCOUNT_JSON no es un JSON, " +
+                    "un archivo legible ni Base64 válido que contenga un JSON.",
+            )
+            return null
         }
 
         private fun parsearLlavePrivada(pem: String): PrivateKey {

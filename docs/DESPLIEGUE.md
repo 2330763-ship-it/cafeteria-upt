@@ -80,14 +80,42 @@ Notas:
   y faltan ambas, el log muestra una advertencia clara.
 - **CORS:** por defecto no se permite ningún origen cruzado (la app móvil y el panel son
   del mismo origen). Solo define `CORS_ALLOWED_ORIGINS` si agregas un dominio externo.
-- **`FCM_SERVICE_ACCOUNT_JSON`** acepta dos formatos:
-  - **Railway/producción:** el **contenido JSON completo** de la cuenta de servicio
-    (una sola línea o con saltos de línea; se pega como valor de la variable).
-  - **Local:** la **ruta absoluta** al archivo JSON de la cuenta de servicio (guárdalo
-    fuera del control de versiones).
+- **`FCM_SERVICE_ACCOUNT_JSON`** acepta estos formatos (se detectan automáticamente):
+  - **JSON directo:** el contenido JSON completo de la cuenta de servicio (una sola
+    línea o con saltos de línea escapados como `\n` dentro de `private_key`).
+  - **JSON entre comillas externas:** el mismo JSON envuelto en `"..."`.
+  - **Archivo (local):** la **ruta absoluta** al archivo JSON de la cuenta de servicio
+    (guárdalo fuera del control de versiones).
+  - **Base64 (recomendado en Railway):** el archivo JSON completo codificado en
+    Base64 en **una sola línea**. El servidor lo decodifica y valida el JSON.
+  - Si el valor empieza con `"type"` (sin la llave inicial `{`), el servidor lo marca
+    como **recortado** y lo rechaza con un mensaje claro; no intenta adivinar. En ese
+    caso usa Base64.
+  - Después de interpretar el JSON se validan `project_id`, `client_email` y
+    `private_key`; si falta alguno, FCM queda deshabilitado indicando solo los campos
+    faltantes (nunca se imprimen valores de la llave).
   - Si falta o es inválido, el servidor arranca y atiende pedidos normalmente: solo
-    registra un aviso y omite los envíos push. No es un requisito para el backend.
+    registra un aviso con el motivo y omite los envíos push. No es un requisito para
+    el backend. Al configurarse bien, el arranque registra una línea
+    `FCM configurado (formato: <formato>, proyecto: <project_id>)`.
   - No se necesita `FCM_PROJECT_ID`: el `project_id` se lee del propio JSON.
+
+### FCM en Railway: generar y configurar Base64
+El editor de variables de Railway puede recortar el JSON al pegarlo (por ejemplo,
+perder la `{` inicial). Para evitarlo, guarda la cuenta de servicio fuera del repo y
+genera Base64 en PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\ruta\a\service-account.json")) | Set-Clipboard
+```
+
+1. El comando anterior copia al portapapeles una sola línea Base64 (sin saltos de
+   línea). También puedes mostrarla con `Write-Output` en lugar de `Set-Clipboard`.
+2. En Railway, abre el servicio backend → **Variables**.
+3. Crea o edita `FCM_SERVICE_ACCOUNT_JSON` y pega el valor Base64 completo.
+4. Guarda y redespliega. En los logs de arranque debe aparecer
+   `FCM configurado (formato: base64, proyecto: <project_id>)`.
+5. No subas el JSON de la cuenta de servicio ni el valor Base64 al repositorio.
 
 ### Asistente de IA (`LLM_*`)
 - **`LLM_API_KEY`**: obligatoria para habilitar `POST /asistente/chat`. Se envía siempre
